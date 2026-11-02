@@ -1,4 +1,4 @@
-/* PortOS Liquid Glass · OS v13.0.6.1
+/* PortOS Liquid Glass · OS v13.0.6.2
    Glass belongs to the floating interface. Financial content stays solid.
    Four-pixel rhythm · 400/500/600 weights · offline system typography. */
 :root,:root[data-theme="light"]{
@@ -6,12 +6,12 @@
   --hero-ink:#fff;--hero-muted:rgba(255,255,255,.72);--hero-soft:rgba(255,255,255,.82);--navy:#082742;--navy-2:#0d3557;--navy-deep:#061d33;--teal:#079b93;
   --bg:#eef2f6;--surface:#fff;--surface-2:#f5f7fa;
   --ink:#0e1b2a;--ink-2:#44546a;--ink-3:#66768a;
-  --line:rgba(14,27,42,.08);--line-strong:rgba(14,27,42,.14);
+  --line:rgba(14,27,42,.08);--line-strong:rgba(14,27,42,.14);--card-edge:var(--line);
   --accent:#1767a6;--accent-ink:#fff;--accent-soft:rgba(23,103,166,.10);
   --pos:#0a7f5c;--neg:#b42e40;--warn:#9a5b12;--warn-soft:#fff4e2;
   --glass:rgba(255,255,255,.62);--glass-strong:var(--hero-soft);--glass-edge:rgba(255,255,255,.75);
   --glass-line:rgba(14,27,42,.08);--glass-shadow:0 8px 24px rgba(14,27,42,.10),0 1px 2px rgba(14,27,42,.06);
-  --glass-blur:saturate(180%) blur(24px);--card-shadow:0 1px 2px rgba(14,27,42,.04);--scrim:rgba(8,20,34,.32);
+  --glass-blur:saturate(180%) blur(24px);--card-shadow:0 1px 2px rgba(14,27,42,.04);--cost-centre-card-shadow:none;--scrim:rgba(8,20,34,.32);
   --r-control:10px;--r-card:16px;--r-panel:24px;--r-sheet:28px;--ease:cubic-bezier(.2,.8,.2,1);
   --t-fast:140ms;--t-enter:240ms;--max:1480px;
   /* Compatibility aliases for historical report / form class names. */
@@ -22,14 +22,14 @@
   color-scheme:light;
 }
 :root[data-theme="dark"]{
-  --teal:#23c7bc;--bg:#070f18;--surface:#0f1a26;--surface-2:#142130;
+  --teal:#23c7bc;--bg:#060c14;--surface:#142335;--surface-2:#1a2b40;
   --ink:#eaf1f7;--ink-2:#b3c2d0;--ink-3:#a1b0bf;
-  --line:rgba(234,241,247,.08);--line-strong:rgba(234,241,247,.14);
+  --line:rgba(234,241,247,.09);--line-strong:rgba(234,241,247,.18);--card-edge:rgba(234,241,247,.14);
   --accent:#4aa3e8;--accent-ink:#04121f;--accent-soft:rgba(74,163,232,.14);
   --pos:#3ccb95;--neg:#ff7a8c;--warn:#e9b65d;--warn-soft:rgba(233,182,93,.12);
   --glass:rgba(22,34,48,.56);--glass-strong:rgba(22,34,48,.74);
   --glass-edge:rgba(255,255,255,.14);--glass-line:rgba(255,255,255,.08);
-  --glass-shadow:0 12px 32px rgba(0,0,0,.40);--card-shadow:none;--scrim:rgba(0,0,0,.48);
+  --glass-shadow:0 12px 32px rgba(0,0,0,.40);--card-shadow:inset 0 1px 0 rgba(255,255,255,.04);--cost-centre-card-shadow:var(--card-shadow);--scrim:rgba(0,0,0,.48);
   color-scheme:dark;
 }
 /* Samsung Internet and other browsers can recognise the system dark palette.
@@ -37,17 +37,19 @@
    generated from the same declarations as the explicit dark theme. */
 @media(prefers-color-scheme:dark){
   :root:not([data-theme="light"]){
-  --teal:#23c7bc;--bg:#070f18;--surface:#0f1a26;--surface-2:#142130;
+  --teal:#23c7bc;--bg:#060c14;--surface:#142335;--surface-2:#1a2b40;
   --ink:#eaf1f7;--ink-2:#b3c2d0;--ink-3:#a1b0bf;
-  --line:rgba(234,241,247,.08);--line-strong:rgba(234,241,247,.14);
+  --line:rgba(234,241,247,.09);--line-strong:rgba(234,241,247,.18);--card-edge:rgba(234,241,247,.14);
   --accent:#4aa3e8;--accent-ink:#04121f;--accent-soft:rgba(74,163,232,.14);
   --pos:#3ccb95;--neg:#ff7a8c;--warn:#e9b65d;--warn-soft:rgba(233,182,93,.12);
   --glass:rgba(22,34,48,.56);--glass-strong:rgba(22,34,48,.74);
   --glass-edge:rgba(255,255,255,.14);--glass-line:rgba(255,255,255,.08);
-  --glass-shadow:0 12px 32px rgba(0,0,0,.40);--card-shadow:none;--scrim:rgba(0,0,0,.48);
+  --glass-shadow:0 12px 32px rgba(0,0,0,.40);--card-shadow:inset 0 1px 0 rgba(255,255,255,.04);--cost-centre-card-shadow:var(--card-shadow);--scrim:rgba(0,0,0,.48);
   color-scheme:dark;
   }
 }
+
+:root[data-theme="light"]{color-scheme:only light}
 
 /* Preserved structural layout for advanced reports and specialized widgets. */
 .field{display:flex;flex-direction:column;gap:8px}
@@ -564,7 +566,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .budget-framework-card .metric-sub{flex-basis:100%;margin:0;text-align:left}
 /* Ranked, expandable cost-centre ledger with thin progress bars. */
 .cost-centre-grid{display:grid;gap:8px}
-.cost-centre-card.card{padding:12px 16px;box-shadow:none}
+.cost-centre-card.card{padding:12px 16px;box-shadow:var(--cost-centre-card-shadow)}
 .cost-centre-card>summary{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:13px;list-style:none;cursor:pointer}
 .cost-centre-card>summary::-webkit-details-marker{display:none}
 .cost-centre-card>summary strong{font-size:13px;font-weight:500}
@@ -599,9 +601,15 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .install-menu-symbol{display:inline-flex;align-items:center;justify-content:center;color:var(--ink)}
 .install-menu-symbol .ui-svg{width:18px;height:18px}
 
+/* Consistent content-card separation. Never apply glass to financial content. */
+.card,.list,.snapshot-readiness,.budget-framework-card,.adaptive-details>summary{
+  border-color:var(--card-edge);
+  box-shadow:var(--card-shadow);
+}
+
 /* Printing always uses white paper and opaque light report tokens. */
 @media print{
- :root,:root[data-theme="dark"]{--bg:#fff;--surface:#fff;--surface-2:#f5f7fa;--ink:#0e1b2a;--ink-2:#44546a;--ink-3:#66768a;--line:rgba(14,27,42,.12);--pos:#0a7f5c;--neg:#b42e40;--accent:#1767a6;color-scheme:light}
+ :root,:root[data-theme="dark"]{--bg:#fff;--surface:#fff;--surface-2:#f5f7fa;--ink:#0e1b2a;--ink-2:#44546a;--ink-3:#66768a;--line:rgba(14,27,42,.12);--card-edge:var(--line);--card-shadow:none;--pos:#0a7f5c;--neg:#b42e40;--accent:#1767a6;color-scheme:light}
  html,body{background:#fff;color:#0e1b2a}
  .sidebar,.topbar,.mobile-dock,.no-print,#toastHost,#modalHost{display:none}
  .workspace,.page{margin:0;padding:0;max-width:none}
