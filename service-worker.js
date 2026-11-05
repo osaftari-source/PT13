@@ -1,11 +1,11 @@
-/* PortOS Service Worker — OS v13.0.6.2 Dark Card Contrast and Copy Fixes */
-const CACHE = 'portos-os-v13-0-6-2';
+/* PortOS Service Worker — OS v13.0.6.3 Second Valuation Basis (Market Reconciliation) */
+const CACHE = 'portos-os-v13-0-6-3';
 const CORE = [
   './',
   './index.html',
-  './styles.css?v=13.0.6.2',
-  './app.js?v=13.0.6.2',
-  './manifest.json?v=13.0.6.2',
+  './styles.css?v=13.0.6.3',
+  './app.js?v=13.0.6.3',
+  './manifest.json?v=13.0.6.3',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-192.png',
