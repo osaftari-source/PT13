@@ -1,6 +1,6 @@
 'use strict';
-/* PortOS OS v13.0.6.5 — Monthly Financial Command Centre. */
-const APP_VERSION='OS v13.0.6.5';
+/* PortOS OS v13.0.6.6 — Monthly Financial Command Centre. */
+const APP_VERSION='OS v13.0.6.6';
 const K={endpoint:'pt13_endpoint',token:'pt13_token',cache:'pt13_cache',pin:'pt13_pin_hash',salt:'pt13_pin_salt',mask:'pt13_values_masked',unlocked:'pt13_unlocked_until',away:'pt13_away_at',theme:'pt13_theme'};
 const SESSION_MS=5*60*1000, AWAY_MS=60*1000;
 const PAGES=[['dashboard','dashboard','Dashboard'],['monthly','monthly','Monthly'],['portfolio','portfolio','Portfolio'],['settings','settings','Settings']];
