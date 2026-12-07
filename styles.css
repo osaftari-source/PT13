@@ -1,4 +1,4 @@
-/* PortOS Liquid Glass · OS v13.0.6.3
+/* PortOS Liquid Glass · OS v13.0.6.4
    Glass belongs to the floating interface. Financial content stays solid.
    Four-pixel rhythm · 400/500/600 weights · offline system typography. */
 :root,:root[data-theme="light"]{
@@ -629,3 +629,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
  .report-chart-wrap{height:192px}.report-chart-wrap canvas{display:none}.report-print-chart{display:block}
  .report-footer{page-break-inside:avoid}
 }
+.about-portos .about-portos-head{justify-content:flex-start;align-items:center;gap:10px}
+.about-portos .about-portos-head>div{min-width:0}
+.about-portos .about-portos-mark{display:grid;place-items:center;flex:0 0 38px;block-size:38px;border-radius:12px;background:var(--accent-soft);color:var(--accent);font-weight:700}
+.about-portos .kv>span,.about-portos .kv>strong{min-width:0;overflow-wrap:anywhere}
