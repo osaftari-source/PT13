@@ -1,4 +1,4 @@
-/* PortOS Liquid Glass · OS v13.0.6.4
+/* PortOS Liquid Glass · OS v13.0.6.5
    Glass belongs to the floating interface. Financial content stays solid.
    Four-pixel rhythm · 400/500/600 weights · offline system typography. */
 :root,:root[data-theme="light"]{
@@ -633,3 +633,28 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .about-portos .about-portos-head>div{min-width:0}
 .about-portos .about-portos-mark{display:grid;place-items:center;flex:0 0 38px;block-size:38px;border-radius:12px;background:var(--accent-soft);color:var(--accent);font-weight:700}
 .about-portos .kv>span,.about-portos .kv>strong{min-width:0;overflow-wrap:anywhere}
+
+.mfc-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.mfc-card{min-width:0;display:flex;flex-direction:column;align-items:stretch;gap:8px}
+.mfc-card h3,.mfc-attention h2,.mfc-detail-body>h3{margin:0}
+.mfc-card p{margin:0}
+.mfc-basis{font-size:12px;color:var(--ink-3)}
+.mfc-value{font-size:clamp(1rem,2vw,1.45rem);font-weight:600;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.mfc-line{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:13px}
+.mfc-line span,.mfc-line strong{min-width:0;overflow-wrap:anywhere}
+.mfc-line strong{text-align:right;font-variant-numeric:tabular-nums}
+.mfc-card-status{font-size:13px;font-weight:600}
+.mfc-progress{margin:4px 0;background:var(--surface-2)}
+.mfc-progress .bar-fill{background:var(--accent)}
+.mfc-link{min-height:44px;max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:left}
+.mfc-card .mfc-link{margin-top:auto;align-self:flex-start}
+.mfc-attention{margin-top:12px}
+.mfc-attention ul{display:grid;gap:4px;list-style:none;padding:0;margin:8px 0 0}
+.mfc-alert-warning .mfc-link{color:var(--warn)}
+.mfc-details{margin:12px 0;scroll-margin-top:112px}
+.mfc-details>summary{min-height:44px}
+.mfc-detail-body{min-width:0;padding:8px 0 0}
+.mfc-detail-body>h3{padding:8px 0;font-size:14px}
+#mfc-more-attention{margin-bottom:0}
+#mfc-composition .monthly-overview-grid,#mfc-expense .expense-breakdown-card{min-width:0}
+@media(max-width:559px){.mfc-grid{grid-template-columns:minmax(0,1fr)}}

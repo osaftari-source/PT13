@@ -1,11 +1,11 @@
-/* PortOS Service Worker — OS v13.0.6.4 Settings About Card Cleanup */
-const CACHE = 'portos-os-v13-0-6-4';
+/* PortOS Service Worker — OS v13.0.6.5 Monthly Financial Command Centre */
+const CACHE = 'portos-os-v13-0-6-5';
 const CORE = [
   './',
   './index.html',
-  './styles.css?v=13.0.6.4',
-  './app.js?v=13.0.6.4',
-  './manifest.json?v=13.0.6.4',
+  './styles.css?v=13.0.6.5',
+  './app.js?v=13.0.6.5',
+  './manifest.json?v=13.0.6.5',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-192.png',
