@@ -1,6 +1,6 @@
 'use strict';
-/* PortOS OS v13.0.6.4 — Settings About Card Cleanup. */
-const APP_VERSION='OS v13.0.6.4';
+/* PortOS OS v13.0.6.5 — Monthly Financial Command Centre. */
+const APP_VERSION='OS v13.0.6.5';
 const K={endpoint:'pt13_endpoint',token:'pt13_token',cache:'pt13_cache',pin:'pt13_pin_hash',salt:'pt13_pin_salt',mask:'pt13_values_masked',unlocked:'pt13_unlocked_until',away:'pt13_away_at',theme:'pt13_theme'};
 const SESSION_MS=5*60*1000, AWAY_MS=60*1000;
 const PAGES=[['dashboard','dashboard','Dashboard'],['monthly','monthly','Monthly'],['portfolio','portfolio','Portfolio'],['settings','settings','Settings']];
@@ -1169,10 +1169,153 @@ function spendKindData(month){const prior=[1,2,3].map(i=>addMonths(month,-i)).fi
 function spendKindPanelHtml(month){const d=spendKindData(month);return `<div class="card spend-kind-card"><div class="card-head"><div><h3>Spending by kind</h3><p>What was purchased · compared with recent months</p></div></div><div class="spend-kind-scroll"><table class="spend-kind-table"><thead><tr><th>Kind</th><th>This month</th><th>${d.priorCount===3?'3-mo average':d.priorCount+'-mo average'}</th><th>Delta</th></tr></thead><tbody>${d.rows.map(r=>`<tr><td>${esc(r.label)}</td><td>${compact(r.actual)}</td><td>${compact(Math.round(r.avg))}</td><td class="${r.delta>0?'neg':r.delta<0?'pos':''}">${r.delta>0?'+':''}${compact(Math.round(r.delta))}</td></tr>`).join('')}</tbody></table></div>${d.partial?'<p class="spend-kind-note">Current month is still in progress; comparison is not like-for-like.</p>':''}</div>`}
 function sinkingSummaryLineHtml(month){const s=sinkingFundData(month);if(!s.funds.length)return '';const next=s.funds.map(f=>f.nextDraw?{...f.nextDraw,label:f.label}:null).filter(Boolean).sort((a,b)=>String(a.month).localeCompare(String(b.month)))[0];return `<div class="sinking-summary-line"><strong>Sinking funds</strong><span>${compact(s.closingTotal)} reserved</span><span>·</span><span>${next?`next draw: ${esc(next.label)}, ${monthLabel(next.month)}, ${compact(next.amount)}`:'no draw scheduled'}</span></div>`}
 
-function renderMonthly(){const f=monthlyForecast(S.month),tx=transactions(S.month),exp=expenseComposition(S.month),budget=budgetFrameworkData(S.month),liquid=monthlyLiquidBalances(S.month),futureReport=reportMonthIsFuture(S.month),showSpendingRate=S.month>='2026-12';$('page').innerHTML=`<div class="page-header page-context"><div><p>${isCurrentMonth(S.month)?'In progress · actual activity plus remaining plan':'Monthly reporting view'}</p>${futureReport?'<p class="report-unavailable-note">Monthly reports are available only for the current month and completed months.</p>':''}</div><button class="small-btn primary" id="generateReport" ${futureReport?'disabled aria-disabled="true"':''}>Monthly report</button></div><div class="section-title">Monthly summary <span>Actual primary · forecast secondary</span></div><div class="grid grid-4 mobile-kpi-grid">${metric('Income',compact(f.actualIncome),`Forecast: ${compact(f.income)}`,f.actualIncome>=0?'pos':'')}${metric('Expenses',compact(f.actualExpense),`Forecast: ${compact(f.expense)}`)}${metric('Invested',compact(f.actualInvest),`Forecast: ${compact(f.invest)}`,'blue')}${metric('Net cash flow',compact(f.actualNet),`Forecast: ${compact(f.net)}`,f.actualNet>=0?'pos':'neg')}</div><div class="section-title">Budget framework <span>Consumption vs cash outflow</span></div><div class="budget-framework-card">${budgetKpiHtml(budget)}</div><div class="section-title">Cash reconciliation</div><div class="grid grid-2 mobile-kpi-grid">${Object.entries(liquid).map(([id,v])=>`<div class="card balance-card"><div class="card-head"><div><h3>${esc(displayAcc(id))}</h3><p>${v.confirmed?'Confirmed for selected month':`Calculated from ${monthLabel(v.anchor)}`}</p></div></div><div class="metric-value">${compact(v.amount)}</div><div class="inline-actions"><button class="small-btn primary" data-balance="${esc(id)}">Update balance</button></div></div>`).join('')}</div><div class="section-title operational-title">Recent transactions <span>Review · edit · delete</span></div>${recentTransactionsHtml()}${showSpendingRate?`<div class="monthly-overview-grid"><div><div class="section-title">Daily and weekly spending rate</div>${spendingRateHtml(exp)}</div><div><div class="section-title">Cost centre composition <span>Consumption breakdown</span></div><div class="card composition-card composition-visual-only"><div class="chart-wrap chart-small"><canvas id="spendingChart"></canvas></div></div></div></div>`:`<div class="monthly-overview-grid monthly-composition-only"><div><div class="section-title">Cost centre composition <span>Consumption breakdown</span></div><div class="card composition-card composition-visual-only"><div class="chart-wrap chart-small"><canvas id="spendingChart"></canvas></div></div></div></div>`}${spendKindPanelHtml(S.month)}<details class="adaptive-details expense-breakdown-panel" open><summary>Expense breakdown</summary><div class="card collapse-card expense-breakdown-card">${expenseBreakdownHtml(exp)}</div></details><div class="monthly-detail-grid"><details class="adaptive-details" open><summary>Income breakdown</summary><div class="card collapse-card">${breakdown(tx.filter(t=>key(t.transaction_type)==='income'),'category_id')}</div></details><details class="adaptive-details" open><summary>Investments, transfers and reallocation</summary><div class="card collapse-card">${investmentTransferHtml(tx)}</div></details></div>${sinkingSummaryLineHtml(S.month)}`;qa('.budget-framework-card .metric-label').forEach(el=>{const labels={'Total Cash Outflow':'Total cash outflow','Sinking Set-Aside':'Sinking set-aside','Post-Investment Surplus':'Surplus after investing'};el.textContent=labels[el.textContent]||el.textContent});qa('.budget-framework-card .metric-sub strong').forEach(el=>{if(el.textContent==='OK')el.textContent='within plan';else if(el.textContent==='OVER')el.textContent='over plan'});bindMonthNav();$('generateReport').onclick=openReportSetup;qa('[data-balance]').forEach(b=>b.onclick=()=>openBalance(b.dataset.balance));bindRecent();configureAdaptiveDetails();drawSpending(exp)}
+const monthlyDetailsState={month:null,open:new Map()};
+function mfcSection(id,title,html,opened=false){
+  const state=monthlyDetailsState.open.get(id);
+  return `<details id="${id}" data-mfc-section class="adaptive-details mfc-details"${(state??opened)?' open':''}><summary>${title}</summary><div class="mfc-detail-body">${html}</div></details>`;
+}
+function mfcMoney(value){return Number.isFinite(value)?compact(value):'Unavailable'}
+function mfcPercent(value){return !Number.isFinite(value)?'Unavailable':S.masked?'••••':`${value.toFixed(1)}%`}
+function mfcProgress(percent,label){
+  if(S.masked||!Number.isFinite(percent))return '';
+  const v=Math.min(100,Math.max(0,percent));
+  return `<div class="bar-track mfc-progress" role="progressbar" aria-label="${label}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${v.toFixed(1)}"><div class="bar-fill" style="width:${v.toFixed(1)}%"></div></div>`;
+}
+function mfcState(text,tone=''){return S.masked?'<p class="mfc-card-status">Status hidden</p>':`<p class="mfc-card-status ${tone}">${text}</p>`}
+function mfcLine(label,value){return `<div class="mfc-line"><span>${label}</span><strong>${value}</strong></div>`}
+function mfcLink(target,text){return `<button type="button" class="small-btn mfc-link" data-mfc-target="${target}">${text}</button>`}
+function mfcCard(id,title,subtitle,body){
+  return `<article class="card mfc-card" data-mfc-card="${id}"><h3>${title}</h3><p class="mfc-basis">${subtitle}</p>${body}</article>`;
+}
+function mfcOverview(month,status,f,budget,rate){
+  const future=status==='future',past=status==='past',comparison=budget.comparison;
+  const plannedCash=comparison&&(planRows(month,'expenses').length>0||planRows(month,'investments').some(r=>key(r.category_id)==='gold_instalment'));
+  const out=future?(plannedCash?budget.cashOutflowPlan:null):budget.cashOutflow,thp=budget.thp;
+  const cashComparable=Number.isFinite(out)&&Number.isFinite(thp)&&thp>0;
+  const used=cashComparable?out/thp*100:null,headroom=cashComparable?thp-out:null;
+  const cashStatus=out>thp?'Over limit':out===thp?'At limit':'Within limit';
+  const cash=mfcCard('cash','Cash outflow against THP',future?'Planned cash outflow':past?'Recorded cash outflow':'Actual cash outflow',
+    `<div class="mfc-value">${Number.isFinite(out)?mfcMoney(out):'No cash outflow plan available'}</div>${mfcLine('THP threshold',mfcMoney(thp))}
+    ${mfcLine('THP used',mfcPercent(used))}
+    ${mfcLine(cashComparable&&!S.masked&&headroom<0?'Amount exceeded':'THP headroom',mfcMoney(Number.isFinite(headroom)?Math.abs(headroom):null))}
+    ${mfcProgress(used,'THP utilization')}${cashComparable?mfcState(cashStatus,headroom<0?'neg':''):''}${mfcLink('mfc-figures','View cash outflow details')}`);
+  let allowanceBody='';
+  if(month<'2026-12')allowanceBody='<p>Available from December 2026</p>';
+  else if(!rate.available||!rate.rows.length)allowanceBody='<p>No controllable spending plan</p>';
+  else{
+    allowanceBody=mfcLine('Planned controllable budget',mfcMoney(rate.budget));
+    if(!future)allowanceBody+=mfcLine('Recorded controllable spending',mfcMoney(rate.spent))+mfcLine(S.masked||rate.remain>=0?'Remaining budget':'Amount over budget',mfcMoney(Math.abs(rate.remain)));
+    if(status==='current')allowanceBody+=mfcLine('Days remaining',String(rate.days))+mfcLine('Daily allowance',mfcMoney(rate.daily))+mfcLine('Weekly allowance',mfcMoney(rate.weekly));
+    allowanceBody+=mfcLink('mfc-spending','View spending-rate breakdown');
+  }
+  const allowance=mfcCard('allowance','Controllable spending allowance',future?'Future month plan':past?'Historical spending':'Current-month spending rate',allowanceBody);
+  const invPlan=budget.investmentPlan,invActual=budget.investmentActual,positiveTarget=comparison&&Number.isFinite(invPlan)&&invPlan>0,invPct=!future&&positiveTarget?invActual/invPlan*100:null,invRemain=invPlan-invActual;
+  const investStatus=invActual>invPlan?'Above target':invActual===invPlan?'Target met':past?'Below target':invActual<=0?'Not started':'In progress';
+  let invBody=`<div class="mfc-value">${future?(positiveTarget?mfcMoney(invPlan):'No investment target'):mfcMoney(invActual)}</div>`;
+  if(future&&invActual!==0)invBody+=mfcLine('Recorded contributions',mfcMoney(invActual));
+  if(!future&&comparison)invBody+=mfcLine('Planned target',positiveTarget?mfcMoney(invPlan):'No investment target');
+  if(!future&&positiveTarget)invBody+=mfcLine('Target completion',mfcPercent(invPct))+mfcLine(S.masked||invRemain>=0?'Remaining target':'Above target amount',mfcMoney(Math.abs(invRemain)))+mfcProgress(invPct,'Investment target completion')+mfcState(investStatus,invRemain<0?'pos':'');
+  if(!comparison)invBody+='<p>Plan comparison unavailable for this month.</p>';
+  invBody+=mfcLink('mfc-investment','View investments and reallocation');
+  const investment=mfcCard('investment','Investment contribution progress',future?'Planned target':'Recorded contributions',invBody);
+  const snapshot=snapshotStatus(month);
+  const netBasis=past?(snapshot==='confirmed_closed'?'Recorded · confirmed snapshot':snapshot==='provisional_closed'?'Recorded · provisional snapshot':'Recorded · no confirmed snapshot'):(future?'Future projection':'Actual activity plus remaining plan');
+  const projection=currentPlanScenario()==='guaranteed_only'?'Guaranteed income only':'Base projection';
+  const net=mfcCard('forecast',past?'Actual net cash flow':'Forecast net cash flow',netBasis,`<div class="mfc-value">${mfcMoney(past?f.actualNet:f.net)}</div>${!past?mfcLine('Projection basis',projection):''}${status==='current'?mfcLine('Actual net cash flow',mfcMoney(f.actualNet)):''}${mfcLink('mfc-figures','View monthly figures')}`);
+  return `<section id="mfc-centre" aria-labelledby="mfc-heading"><h2 class="section-title" id="mfc-heading">Financial command centre</h2><div class="mfc-grid">${cash}${allowance}${investment}${net}</div></section>`;
+}
+function mfcAttention(month,status,f,budget,rate){
+  if(status!=='current'||S.masked)return '';
+  const alerts=[],add=(rank,id,label,target)=>alerts.push({rank,id,label,target});
+  if(budget.thp>0&&budget.cashOutflow>budget.thp)add(0,'cash','Cash outflow exceeds THP','mfc-figures');
+  if(month>='2026-12'&&rate.available){
+    const byCategory=new Map();
+    for(const row of rate.rows){
+      if(row.plan<=0||row.used<85)continue;
+      const previous=byCategory.get(row.id);
+      if(!previous||row.used>previous.used)byCategory.set(row.id,row);
+    }
+    for(const row of byCategory.values())add(row.actual>row.plan?1:3,row.id,`${displayCat(row.id)}: ${row.actual>row.plan?'over plan':row.actual===row.plan?'at plan':'approaching plan'}`,'mfc-spending');
+  }
+  if(f.net<0)add(2,'forecast','Forecast net cash flow is negative','mfc-figures');
+  if(budget.comparison&&budget.investmentPlan>0&&budget.investmentActual<budget.investmentPlan)add(4,'investment','Investment target not yet met','mfc-investment');
+  if(!alerts.length)return '';
+  alerts.sort((a,b)=>a.rank-b.rank||(a.id<b.id?-1:a.id>b.id?1:0));
+  const render=({rank,label,target})=>`<li class="${rank<=3?'mfc-alert-warning':'mfc-alert-neutral'}">${mfcLink(target,esc(label))}</li>`;
+  return `<section id="mfc-attention" class="card mfc-attention" aria-labelledby="mfc-attention-heading"><h2 id="mfc-attention-heading">Needs attention</h2><ul class="mfc-attention-primary">${alerts.slice(0,3).map(render).join('')}</ul>${alerts.length>3?mfcSection('mfc-more-attention','More items',`<ul>${alerts.slice(3).map(render).join('')}</ul>`):''}</section>`;
+}
+function mfcCapture(page,month){
+  if(monthlyDetailsState.month!==month){monthlyDetailsState.month=month;monthlyDetailsState.open.clear();return null}
+  if(!page.querySelector('#mfc-centre'))return null;
+  for(const d of page.querySelectorAll('details[data-mfc-section]'))monthlyDetailsState.open.set(d.id,d.open);
+  for(const d of page.querySelectorAll('#mfc-expense details'))if(d.dataset.mfcNested)monthlyDetailsState.open.set(d.dataset.mfcNested,d.open);
+  return window.scrollY;
+}
+function mfcBindMonthly(page,exp,scrollY){
+  const composition=$('mfc-composition');
+  const ensureChart=()=>{
+    if(!composition?.open)return;
+    if(S.charts.spending){S.charts.spending.resize();return}
+    drawSpending(exp);
+  };
+  for(const d of page.querySelectorAll('details[data-mfc-section]'))d.addEventListener('toggle',()=>{
+    if(!d.isConnected)return;
+    monthlyDetailsState.open.set(d.id,d.open);
+    if(d===composition)ensureChart();
+  });
+  const expense=$('mfc-expense');
+  if(expense)Array.from(expense.querySelectorAll('details')).forEach((d,i)=>{
+    const id=`expense-${i}`;d.dataset.mfcNested=id;
+    if(monthlyDetailsState.open.has(id))d.open=monthlyDetailsState.open.get(id);
+  });
+  for(const b of page.querySelectorAll('[data-mfc-target]'))b.onclick=()=>{
+    const destination=$(b.dataset.mfcTarget);
+    if(!destination)return;
+    destination.open=true;
+    destination.querySelector(':scope > summary')?.focus({preventScroll:true});
+    destination.scrollIntoView({block:'start',behavior:'instant'});
+  };
+  ensureChart();
+  if(scrollY!==null&&window.scrollY!==scrollY)window.scrollTo({left:0,top:scrollY,behavior:'instant'});
+}
+function renderMonthly(){
+  const page=$('page'),month=S.month,f=monthlyForecast(month),tx=transactions(month),exp=expenseComposition(month),budget=budgetFrameworkData(month),liquid=monthlyLiquidBalances(month),status=selectedMonthStatus(month),futureReport=reportMonthIsFuture(month);
+  const scrollY=mfcCapture(page,month),showSpendingRate=month>='2026-12',rate=spendingRateData(exp,month);
+  if(S.charts.spending){try{S.charts.spending.destroy()}catch{}delete S.charts.spending}
+  const figures=`<h3>Actual and forecast</h3><div class="grid grid-4 mobile-kpi-grid">${metric('Income',compact(f.actualIncome),`Forecast: ${compact(f.income)}`,f.actualIncome>=0?'pos':'')}${metric('Expenses',compact(f.actualExpense),`Forecast: ${compact(f.expense)}`)}${metric('Invested',compact(f.actualInvest),`Forecast: ${compact(f.invest)}`,'blue')}${metric('Net cash flow',compact(f.actualNet),`Forecast: ${compact(f.net)}`,f.actualNet>=0?'pos':'neg')}</div><h3>Budget framework</h3><div class="budget-framework-card">${budgetKpiHtml(budget)}</div>`;
+  const reconciliation=`<div class="grid grid-2 mobile-kpi-grid">${Object.entries(liquid).map(([id,v])=>`<div class="card balance-card"><div class="card-head"><div><h3>${esc(displayAcc(id))}</h3><p>${v.confirmed?'Confirmed for selected month':`Calculated from ${monthLabel(v.anchor)}`}</p></div></div><div class="metric-value">${compact(v.amount)}</div><div class="inline-actions"><button class="small-btn primary" data-balance="${esc(id)}">Update balance</button></div></div>`).join('')}</div>`;
+  const chart='<div class="card composition-card composition-visual-only"><div class="chart-wrap chart-small"><canvas id="spendingChart"></canvas></div></div>';
+  const sinking=sinkingSummaryLineHtml(month);
+  page.innerHTML=`<div class="page-header page-context"><div><p>${isCurrentMonth(month)?'In progress · actual activity plus remaining plan':'Monthly reporting view'}</p>${futureReport?'<p class="report-unavailable-note">Monthly reports are available only for the current month and completed months.</p>':''}</div><button class="small-btn primary" id="generateReport" ${futureReport?'disabled aria-disabled="true"':''}>Monthly report</button></div>
+  ${mfcOverview(month,status,f,budget,rate)}${mfcAttention(month,status,f,budget,rate)}
+  ${mfcSection('mfc-figures','Detailed monthly figures',figures,window.matchMedia('(min-width:720px)').matches)}
+  <section id="mfc-transactions" aria-labelledby="mfc-transactions-heading"><h2 class="section-title operational-title" id="mfc-transactions-heading">Recent transactions <span>Review · edit · delete</span></h2>${recentTransactionsHtml()}</section>
+  ${mfcSection('mfc-cash','Cash reconciliation',reconciliation)}
+  <section class="mfc-analysis" aria-labelledby="mfc-analysis-heading"><h2 class="section-title" id="mfc-analysis-heading">Detailed financial analysis</h2>
+  ${showSpendingRate?mfcSection('mfc-spending','Daily and weekly spending rate',spendingRateHtml(exp,rate)):''}
+  ${mfcSection('mfc-composition','Cost centre composition',chart)}
+  ${mfcSection('mfc-kind','Spending classification',spendKindPanelHtml(month))}
+  ${mfcSection('mfc-expense','Expense breakdown',`<div class="card expense-breakdown-card">${expenseBreakdownHtml(exp)}</div>`)}
+  ${mfcSection('mfc-income','Income breakdown',`<div class="card">${breakdown(tx.filter(t=>key(t.transaction_type)==='income'),'category_id')}</div>`)}
+  ${mfcSection('mfc-investment','Investments, transfers and reallocation',`<div class="card">${investmentTransferHtml(tx)}</div>`)}
+  ${sinking?mfcSection('mfc-sinking','Sinking funds',sinking):''}</section>`;
+  qa('.budget-framework-card .metric-label').forEach(el=>{const labels={'Total Cash Outflow':'Total cash outflow','Sinking Set-Aside':'Sinking set-aside','Post-Investment Surplus':'Surplus after investing'};el.textContent=labels[el.textContent]||el.textContent});
+  qa('.budget-framework-card .metric-sub strong').forEach(el=>{if(el.textContent==='OK')el.textContent='within plan';else if(el.textContent==='OVER')el.textContent='over plan'});
+  bindMonthNav();$('generateReport').onclick=openReportSetup;qa('[data-balance]').forEach(b=>b.onclick=()=>openBalance(b.dataset.balance));bindRecent();mfcBindMonthly(page,exp,scrollY);
+}
 function expenseComposition(month){const items={},centres={};transactions(month).forEach(t=>{const amt=personalExpense(t);if(amt>0){const id=key(t.category_id),cat=maps().categories[id]||{},cc=key(cat.cost_centre)||'unassigned';if(bool(cat.include_in_spending_composition)){items[id]=(items[id]||0)+amt;centres[cc]=(centres[cc]||0)+amt}}});const total=Object.values(items).reduce((a,b)=>a+b,0);let list=Object.entries(items).map(([category,amount])=>({category,amount,share:total?amount/total*100:0})).sort((a,b)=>b.amount-a.amount);let costCentreList=Object.entries(centres).map(([centre,amount])=>({centre,label:costCentreLabel(centre),amount,share:total?amount/total*100:0})).sort((a,b)=>{const ia=COST_CENTRE_ORDER.findIndex(x=>x[0]===a.centre),ib=COST_CENTRE_ORDER.findIndex(x=>x[0]===b.centre);return (ia<0?999:ia)-(ib<0?999:ib)});return{items,total,list,costCentreItems:centres,costCentreList}}
 function expenseControlHtml(exp){const data=budgetFrameworkData(S.month);const note=!data.comparison?`<div class="report-note">${esc(budgetBoundaryNote())}</div>`:'',cashOver=data.cashOutflow>data.thp;return `<div class="grid grid-2"><div class="card"><div class="card-head"><div><h3>Total cash outflow</h3><p>Consumption + non-consumption cash out, excluding sinking set-aside</p></div>${data.comparison?flagBadge(cashOver):'<span class="basis calculated">Actual</span>'}</div><div class="row"><div class="row-label">Consumption</div><div class="row-val neg">${compact(data.consumption)}${data.comparison?`<div class="row-sub">Plan ${compact(data.consumptionPlan)} · ${planDeltaText(data.consumption,data.consumptionPlan)}</div>`:''}</div></div><div class="row"><div class="row-label">Total cash outflow</div><div class="row-val ${cashOver?'neg':''}">${compact(data.cashOutflow)}</div></div><div class="row"><div class="row-label">THP threshold</div><div class="row-val">${compact(data.thp)}</div></div><div class="row"><div class="row-label">Post-investment surplus</div><div class="row-val ${data.postInvestmentSurplusActual>=0?'pos':'neg'}">${compact(data.postInvestmentSurplusActual)}${data.comparison?`<div class="row-sub">Plan ${compact(data.postInvestmentSurplusPlan)}</div>`:''}</div></div>${note}<div class="row-sub" style="margin-top:7px">Consumption excludes gold instalment and reimbursable work travel. Total cash outflow includes gold but excludes sinking set-aside.</div></div>${envelopeWatchHtml(data)}</div>`}
-function spendingRateHtml(exp){if(!budgetComparisonAvailable(S.month))return `<div class="card"><div class="card-head"><div><h3>Actual Spending Rate</h3><p>${esc(budgetBoundaryNote())}</p></div></div><div class="grid grid-2"><div class="mini-stat"><div class="label">Recorded consumption</div><div class="value">${compact(exp.total)}</div></div><div class="mini-stat"><div class="label">Plan comparison</div><div class="value">Suppressed</div></div></div></div>`;const controlled=planRows(S.month,'expenses').filter(r=>bool(maps().categories[key(r.category_id)]?.include_in_spending_rate)),budget=controlled.reduce((s,r)=>s+n(r.planned_amount),0),spent=controlled.reduce((s,r)=>s+(exp.items[key(r.category_id)]||0),0),remain=budget-spent,now=new Date(),end=new Date(now.getFullYear(),now.getMonth()+1,0),days=Math.max(1,end.getDate()-now.getDate()+1),status=selectedMonthStatus(S.month),current=status==='current',future=status==='future';const detail=controlled.map(r=>{const actual=exp.items[key(r.category_id)]||0,left=n(r.planned_amount)-actual,used=n(r.planned_amount)?actual/n(r.planned_amount)*100:0;return `<div class="controlled-item"><div class="controlled-top"><span>${esc(displayCat(r.category_id))}</span><span class="${left>=0?'pos':'neg'}">${compact(left)}</span></div><div class="bar-track"><div class="bar-fill ${left<0?'bad':used>85?'warn':'ok'}" style="width:${Math.min(100,used)}%"></div></div><div class="controlled-meta"><span>Spent ${compact(actual)}</span><span>${S.masked?'••••':used.toFixed(1)+'%'}</span></div>${current?`<div class="controlled-meta"><span class="${left>=0?'':'neg'}">${compact(left/days)}/day</span><span class="${left>=0?'':'neg'}">${compact(left/days*7)}/week</span></div>`:''}</div>`}).join('');return `<div class="card"><div class="card-head"><div><h3>${current?'Live Allowance':future?'Planned Spending':'Controllable Spending'}</h3><p>${current?`${days} days remaining`:future?'Future month plan':'Closed / historical view'}</p></div></div><div class="grid grid-2"><div class="mini-stat"><div class="label">${current?'Daily allowance':future?'Planned budget':'Spent'}</div><div class="value ${remain<0?'neg':''}">${current?`${compact(remain/days)} / day`:future?compact(budget):compact(spent)}</div></div><div class="mini-stat"><div class="label">${current?'Weekly allowance':future?'Recorded so far':'Budget'}</div><div class="value ${remain<0?'neg':''}">${current?`${compact(remain/days*7)} / week`:future?compact(spent):compact(budget)}</div></div></div><div class="controlled-grid">${detail}</div></div>`}
+function spendingRateData(exp,month){
+  const available=budgetComparisonAvailable(month);
+  if(!available)return {available:false,rows:[]};
+  const controlled=planRows(month,'expenses').filter(r=>bool(maps().categories[key(r.category_id)]?.include_in_spending_rate));
+  const rows=controlled.map(r=>{const id=key(r.category_id),plan=n(r.planned_amount),actual=exp.items[id]||0;return {id,rawId:r.category_id,plan,actual,left:plan-actual,used:plan?actual/plan*100:0}});
+  const budget=rows.reduce((s,r)=>s+r.plan,0),spent=rows.reduce((s,r)=>s+r.actual,0),remain=budget-spent;
+  const now=new Date(),end=new Date(now.getFullYear(),now.getMonth()+1,0),days=Math.max(1,end.getDate()-now.getDate()+1),status=selectedMonthStatus(month);
+  const daily=remain/days,weekly=daily*7;
+  return {available,rows,budget,spent,remain,days,daily,weekly,current:status==='current',future:status==='future'};
+}
+function spendingRateHtml(exp,rate=spendingRateData(exp,S.month)){if(!rate.available)return `<div class="card"><div class="card-head"><div><h3>Actual Spending Rate</h3><p>${esc(budgetBoundaryNote())}</p></div></div><div class="grid grid-2"><div class="mini-stat"><div class="label">Recorded consumption</div><div class="value">${compact(exp.total)}</div></div><div class="mini-stat"><div class="label">Plan comparison</div><div class="value">Suppressed</div></div></div></div>`;const {rows,budget,spent,remain,days,daily,weekly,current,future}=rate;const detail=rows.map(({rawId,actual,left,used})=>{return `<div class="controlled-item"><div class="controlled-top"><span>${esc(displayCat(rawId))}</span><span class="${left>=0?'pos':'neg'}">${compact(left)}</span></div><div class="bar-track"><div class="bar-fill ${left<0?'bad':used>85?'warn':'ok'}" style="width:${Math.min(100,used)}%"></div></div><div class="controlled-meta"><span>Spent ${compact(actual)}</span><span>${S.masked?'••••':used.toFixed(1)+'%'}</span></div>${current?`<div class="controlled-meta"><span class="${left>=0?'':'neg'}">${compact(left/days)}/day</span><span class="${left>=0?'':'neg'}">${compact(left/days*7)}/week</span></div>`:''}</div>`}).join('');return `<div class="card"><div class="card-head"><div><h3>${current?'Live Allowance':future?'Planned Spending':'Controllable Spending'}</h3><p>${current?`${days} days remaining`:future?'Future month plan':'Closed / historical view'}</p></div></div><div class="grid grid-2"><div class="mini-stat"><div class="label">${current?'Daily allowance':future?'Planned budget':'Spent'}</div><div class="value ${remain<0?'neg':''}">${current?`${compact(daily)} / day`:future?compact(budget):compact(spent)}</div></div><div class="mini-stat"><div class="label">${current?'Weekly allowance':future?'Recorded so far':'Budget'}</div><div class="value ${remain<0?'neg':''}">${current?`${compact(weekly)} / week`:future?compact(spent):compact(budget)}</div></div></div><div class="controlled-grid">${detail}</div></div>`}
 function expenseBreakdownHtml(exp){const data=budgetFrameworkData(S.month),note=!budgetComparisonAvailable(S.month)?`<div class="report-note">${esc(budgetBoundaryNote())}</div>`:'';return `<div class="expense-breakdown-desktop-heading"><strong>Cost Centre Breakdown</strong><span>Consumption by cost centre</span></div>`+note+costCentreBreakdownHtml(data)}
 function breakdown(items, field){const agg={};items.forEach(t=>agg[key(t[field])]=(agg[key(t[field])]||0)+n(t.amount));const rows=Object.entries(agg).sort((a,b)=>b[1]-a[1]);return rows.map(([id,v])=>`<div class="row"><div class="row-label">${esc(displayCat(id))}</div><div class="row-val">${compact(v)}</div></div>`).join('')||'<div class="empty">No records.</div>'}
 function planActionStatus(planned,actual){if(actual>=Math.abs(planned)&&Math.abs(planned)>0)return '<span class="plan-status done">Completed</span>';if(actual>0)return '<span class="plan-status partial">Partial</span>';return '<span class="plan-status pending">Pending</span>'}
