@@ -1,4 +1,4 @@
-/* PortOS Liquid Glass · OS v13.0.6.5
+/* PortOS Liquid Glass · OS v13.0.6.6
    Glass belongs to the floating interface. Financial content stays solid.
    Four-pixel rhythm · 400/500/600 weights · offline system typography. */
 :root,:root[data-theme="light"]{
@@ -658,3 +658,26 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 #mfc-more-attention{margin-bottom:0}
 #mfc-composition .monthly-overview-grid,#mfc-expense .expense-breakdown-card{min-width:0}
 @media(max-width:559px){.mfc-grid{grid-template-columns:minmax(0,1fr)}}
+
+/* Monthly Live Allowance spacing; other panels keep their existing styles. */
+#mfc-spending .mfc-detail-body > .card > .grid-2{
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr));
+  gap:12px;
+}
+#mfc-spending .mini-stat .value{
+  font-size:clamp(1rem,4vw,1.125rem);
+  line-height:1.3;
+  font-variant-numeric:tabular-nums;
+  text-wrap:balance;
+}
+#mfc-spending .controlled-grid{gap:12px;margin-top:12px}
+#mfc-spending .controlled-item{display:grid;gap:4px;min-width:0}
+#mfc-spending .controlled-item .bar-track{margin:4px 0}
+#mfc-spending .controlled-top > span,#mfc-spending .controlled-meta > span{
+  min-width:0;
+  overflow-wrap:anywhere;
+}
+#mfc-spending .controlled-top > span:last-child,#mfc-spending .controlled-meta > span:last-child{
+  text-align:right;
+  font-variant-numeric:tabular-nums;
+}
