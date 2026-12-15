@@ -72,7 +72,7 @@ window.addEventListener('load',async()=>{
 })`)
 js=js.replaceAll('&&isUnlocked()','').replaceAll('Google Sheets','staging storage')
   .replaceAll('Private authenticated sync','Local simulation').replaceAll('Private data synced','Synthetic data refreshed')
-if(/fetch\s*\(|apiUrl|sessionStorage|pt13_|localStorage\.(?![a-z]+\(K\.|removeItem\(k\))|script\.google|type="password"|isUnlocked/.test(js))
+if(/fetch\s*\(|apiUrl|sessionStorage|pt13_|localStorage\.(?![a-zA-Z]+\(K\.|removeItem\(k\))|script\.google|type="password"|isUnlocked/.test(js))
   throw Error('Unexpected connection or storage path')
 js="if(!['127.0.0.1','localhost'].includes(location.hostname)&&!location.hostname.endsWith('.portos-staging.pages.dev'))throw Error('Invalid staging host');\n"+js
 const csp="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'"
@@ -90,7 +90,7 @@ body{padding-top:60px!important}
 @media(min-width:760px){body{padding-top:34px!important}.topbar,.sidebar,.modal-backdrop{top:34px!important}}
 `
 const out='staging/dist/'
-mkdirSync(out)
+mkdirSync(out,{recursive:true})
 const write=(file,data)=>writeFileSync(out+file,data)
 write('index.html',html)
 write('styles.css',css)
