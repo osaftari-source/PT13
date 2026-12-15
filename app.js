@@ -1230,8 +1230,9 @@ function mfcOverview(month,status,f,budget,rate){
   const target=budget.investmentPlan,actual=budget.investmentActual;
   const valid=comparison&&Number.isFinite(target)&&target>0;
   const pct=!future&&valid?mfcRatio(actual,target):null;
-  let inv=future?'Planned target':'Recorded contributions';
+  let inv='<div class="mfc-total"><span>'+(future?'Planned target':'Recorded contributions')+'</span>';
   inv+=future&&!valid&&!S.masked?' · No investment target':mfcValue(future?target:actual);
+  inv+='</div>';
   if(future&&(S.masked||actual!==0))inv+=mfcLine('Recorded contributions',mfcMoney(actual));
   if(!future&&comparison)inv+=mfcLine('Target',valid||S.masked?mfcMoney(target):'No investment target');
   if(pct!==null){
@@ -1244,7 +1245,7 @@ function mfcOverview(month,status,f,budget,rate){
   const netBasis=past?(snapshot==='confirmed_closed'?'Recorded · confirmed snapshot':snapshot==='provisional_closed'?'Recorded · provisional snapshot':'Recorded · no confirmed snapshot'):(future?'Future projection':'Actual activity plus remaining plan');
   const projection=currentPlanScenario()==='guaranteed_only'?'Guaranteed income only':'Base projection';
   const net=mfcCard('forecast',past?'Actual':'Forecast','mfc-figures',
-    'Net cash flow'+mfcValue(past?f.actualNet:f.net)+(status==='current'?mfcLine('Actual',mfcMoney(f.actualNet)):'')+
+    '<div class="mfc-total"><span>Net cash flow</span>'+mfcValue(past?f.actualNet:f.net)+'</div>'+(status==='current'?mfcLine('Actual',mfcMoney(f.actualNet)):'')+
     `<p>${netBasis}</p>${past?'':`<strong>${projection}</strong>`}`);
   return `<section id="mfc-centre" aria-labelledby="mfc-heading"><h2 class="section-title" id="mfc-heading">Financial command centre</h2><div class="mfc-grid">${cash}${allowance}${investment}${net}</div></section>`;
 }

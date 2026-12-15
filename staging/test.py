@@ -235,7 +235,8 @@ def monthly_suite(browser):
         p.set_default_timeout(4000)
         p.clock.set_fixed_time('2026-12-15T05:00:00Z')
         p.goto(origin+'/')
-        p.wait_for_function('S.data?.privateData')
+        p.locator('#page .card').first.wait_for()
+        assert p.evaluate('!!S.data?.privateData')
         return p
 
     def outputs(p):
@@ -327,7 +328,8 @@ def monthly_suite(browser):
     assert ev("()=>{const y=scrollY;renderMonthly();return $('mfc-spending').open&&Math.abs(scrollY-y)<2}")
     assert ev('!S.charts.spending')
     p.click('#mfc-composition > summary')
-    p.wait_for_function('S.charts.spending?.data.datasets[0].data.length>0')
+    p.locator('#spendingChart[style]').wait_for()
+    assert ev('S.charts.spending?.data.datasets[0].data.length>0')
     ev('S.masked=true;renderMonthly();renderMonthly()')
     for section in ['centre','figures','spending','composition','kind','expense','investment','sinking']:
         html=p.locator('#mfc-'+section).inner_html()

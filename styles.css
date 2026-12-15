@@ -682,7 +682,14 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 #mfc-more-attention{margin-bottom:0}
 #mfc-composition .monthly-overview-grid,#mfc-expense .expense-breakdown-card{min-width:0}
 @media(min-width:400px) and (max-width:719px){.mfc-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,13.6rem),1fr))}}
-@media(max-width:24.99em){.mfc-grid{grid-template-columns:minmax(0,1fr)}}
+#mfc-centre .mfc-total{display:grid;gap:4px}
+@media(max-width:24.99em){
+  .mfc-grid{grid-template-columns:minmax(0,1fr);gap:10px}
+  #mfc-centre .mfc-card{gap:4px;line-height:1.22}
+  #mfc-centre .mfc-top{margin:-10px 0 -7px}
+  #mfc-centre .mfc-total{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between}
+  #mfc-centre .mfc-hero>div:last-child{gap:4px}
+}
 
 /* Monthly Live Allowance spacing; other panels keep their existing styles. */
 #mfc-spending .mfc-detail-body > .card > .grid-2{
