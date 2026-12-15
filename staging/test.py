@@ -38,10 +38,13 @@ def test_hosts(browser):
     import mimetypes
 
     allowed = ['portos-staging.pages.dev', '257b9b5f.portos-staging.pages.dev',
-               'infra-portos-staging.portos-staging.pages.dev', 'localhost', '127.0.0.1']
+               'infra-portos-staging.portos-staging.pages.dev', 'localhost', '127.0.0.1',
+               'PORTOS-STAGING.pages.dev:8443']
     denied = ['pages.dev', 'other.pages.dev', 'evilportos-staging.pages.dev',
               'portos-staging.pages.dev.example.org', 'localhost.example.org',
-              '127.0.0.2', 'osaftari-source.github.io']
+              '127.0.0.2', 'osaftari-source.github.io', 'xportos-staging.pages.dev',
+              'portos-staging.pages.dev.evil.example', 'portos-staging-pages.dev',
+              'portos-staging.pages.dev.', '[::1]']
     for host in allowed + denied:
         ctx = browser.new_context(service_workers='block')
         errors, unexpected = [], []
@@ -49,7 +52,7 @@ def test_hosts(browser):
         def serve(route):
             url = urlsplit(route.request.url)
             path = url.path[1:] or 'index.html'
-            if url.hostname != host or path not in {
+            if url.netloc != host.lower() or path not in {
                 'index.html', 'styles.css', 'app.js', 'chart.js', 'manifest.json',
                 'icons/icon-192.png', 'icons/icon-512.png'
             }:

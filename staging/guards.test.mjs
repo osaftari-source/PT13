@@ -12,6 +12,7 @@ for (const extra of [
   'localStorage[key]', "localStorage['clear']()", "window['localStorage'].clear()",
   'localStorage.getItem(K.other)', 'localStorage.getItem(K.cache + key)',
   'localStorage.removeItem(k)', 'localStorage.clear()', 'const db = indexedDB',
+  "globalThis['localStorage'][key]", 'const store = self.localStorage',
   'sessionStorage[key]', "window['indexedDB'].open(name)", 'caches.open(name)',
   "self['caches'].delete(name)", 'CacheStorage.prototype.keys.call(store)'
 ]) assert.throws(() => checkStorage(app+'\n'+extra), /storage access/)
@@ -23,4 +24,4 @@ for (const args of [
   [html, '4.5.0', chart],
   [html, '4.4.1', chart.subarray(1)]
 ]) assert.throws(() => localChart(...args), /Chart.js/)
-console.log('Execution mode, 13 storage and 4 Chart.js negative cases passed')
+console.log('Execution mode, 15 storage and 4 Chart.js negative cases passed')

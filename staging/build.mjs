@@ -88,6 +88,8 @@ if (!['localhost','127.0.0.1','portos-staging.pages.dev'].includes(location.host
 const chart = readFileSync('staging/node_modules/chart.js/dist/chart.umd.js')
 const chartVersion = JSON.parse(read('staging/node_modules/chart.js/package.json')).version
 const csp="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'"
+if (JSON.parse(read('staging/package.json')).dependencies['chart.js'] !== chartVersion)
+  throw Error('Review staging Chart.js pin')
 const html=localChart(read('index.html'), chartVersion, chart).replace('<head>',`<head><meta http-equiv="Content-Security-Policy" content="${csp}">`)
   .replaceAll('PortOS','PortOS Staging')
   .replace('<body>',`<body><aside id="stage">STAGING · <span id="stageStatus">Synthetic data unavailable</span>

@@ -47,28 +47,46 @@ submits it but the pinned backend validator omits it. No concurrency, bank
 integration, server locks or live authentication are simulated.
 
 GitHub Pages still uploads the repository. Added paths are .gitignore and
-staging/{README.md,build.mjs,fixture.mjs,mock-api.txt,package.json,
+staging/{README.md,build.mjs,fixture.mjs,guards.mjs,guards.test.mjs,mock-api.txt,package.json,
 package-lock.json,test.py}. These sources contain no staging page or worker.
 Generated output and dependencies are ignored. Never force-add them or run
 this build inside the production workflow. The generated app also rejects
 production hosts. A production upload allowlist would reduce source exposure
 and needs a separate approved change. No workflow change is included here.
 
-## Cloudflare Pages settings plan — inactive
+## Cloudflare Pages and INFRA-001-LIVE-FIX
 
-After independent PASS and explicit owner authorization only, use a free
-Git-integrated Pages project named portos-staging with the following settings.
-If the slug is unavailable, review the host guard before proceeding. If setup
-would trigger an uncontrolled initial build, stop before connecting Git.
+Osman reports a working individual deployment at 257b9b5f.portos-staging.pages.dev.
+The exact project hostname was missing from the previous guard. Owner-saved
+configuration as of 15 December 2026 is shown below. No provider changes were made.
 
-| Setting | Required value |
+| Setting | Owner-reported value |
 | --- | --- |
-| Source | GitHub osaftari-source/PT13 only, no fork builds or deploy hooks |
-| Production branch | reserved portos-staging-disabled, automatic production deployments off |
-| Preview branches | Custom, include only literal infra/portos-staging, exclude main, no wildcard includes |
-| Build | repository root, Node 22+, npm ci --prefix staging --ignore-scripts --no-audit && node staging/build.mjs |
-| Output | staging/dist |
-| Secrets, bindings, custom domains, analytics | none |
+| Production branch | portos-staging-disabled, automatic production deployments off |
+| Preview branches | Custom, include infra/portos-staging, exclude main |
+| Build command | Remains pinned to the previous reviewed commit |
+
+Treat portos-staging.pages.dev as the last deployment assigned to the project
+alias. A preview push does not establish which SHA the alias serves. Check the
+banner against the authorized SHA and deployment record before acceptance.
+The fix requires a separately authorized build pin update and deployment to
+reach live users. No automatic alias promotion is assumed.
+
+The guard runs immediately after app.js's existing strict directive in the
+same classic script, before any storage use. Browser hostname comparison
+normalizes case and ignores ports. The project host, dot-delimited subdomains,
+localhost and 127.0.0.1 are allowed. Trailing dots and IPv6 loopback remain
+excluded. The build checks literal storage references against scoped calls.
+It rejects bracket forms, aliases, IndexedDB and cache references in app.js.
+This is a regression check, not a sandbox for dynamically constructed names.
+The separate worker retains its scoped cleanup.
+
+Production references Chart.js 4.4.1 UMD without SRI. The build checks the
+complete script tag (including any attribute changes), package pin, installed
+version and SHA-256 of the bytes it writes. The npm file matched the
+[cdnjs repository file](https://github.com/cdnjs/cdnjs/blob/master/ajax/libs/Chart.js/4.4.1/chart.umd.js)
+at Git blob 44f80651b852b5af15a373e3c8408ffb5761a767.
+Direct CDN verification returned HTTP 403.
 
 Verify settings before enabling preview pushes. Require a clean checkout,
 matching origin, CF_PAGES_BRANCH and CF_PAGES_COMMIT_SHA equal to Git HEAD
@@ -98,7 +116,7 @@ serves only the output on a random loopback port. Tested on Chromium
 | 8 | Python compared bytes for every one of 75 baseline paths against git show at 4ae3f2b9e07f6d453609ea27349391c6e0b29f85. All matched, including runtime, icons, backend and workflow. |
 | 9 | Old staging cache removed, another-app retained. |
 | 10 | Reviewed fixture provenance and scanned text output and staging sources for Google endpoints and common credential markers. No matches. Marker scanning cannot prove absence of all secrets. |
-| 11 | Local Pages simulation accepted matching metadata only. Missing branch, missing SHA, wrong SHA, main and fork/topic rejected. Live provider enforcement awaits activation. |
+| 11 | Local Pages simulation accepted matching metadata only. Missing branch, missing SHA, wrong SHA, main and fork/topic rejected. Live provider enforcement was not independently tested. |
 | 12 | Playwright intercepted requests. Zero external URLs. Only loopback /, app.js, chart.js, styles.css, service-worker.js and test setup Chart-LICENSE.md observed. |
 
 Section 12 passed locally. Mobile navigation rendered all four pages.
@@ -109,5 +127,12 @@ reallocation, bank and wallet counts including automatic shortfall expense,
 valuation confirmation, full Monthly Report preview and reset. Additional
 adapter calls exercised receivable creation, metadata, settlement and snapshots.
 The test uses a fresh browser context with Chromium sandbox disabled in the
-container. Physical device, live provider and independent implementation
-review results remain pending.
+container. Physical device and live provider testing remain pending.
+
+The LIVE-FIX patch is relative to 93448bff7da358f566f9df8b3dafcf041a788764.
+The production comparison remains against 4ae3f2b. The same test command
+also runs 15 storage and four Chart.js rejection cases. Each of the 18 host
+cases in test_hosts uses a fresh context with requests fulfilled from disk
+and workers blocked. Six allowed origins render synthetic dashboards with
+Chart.version 4.4.1. Twelve unauthorized origins throw before storage reads
+and leave the app hidden. The regular loopback suite tests the real worker.
