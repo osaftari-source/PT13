@@ -1,6 +1,6 @@
 'use strict';
-/* PortOS OS v13.0.6.8 — Monthly Financial Command Centre. */
-const APP_VERSION='OS v13.0.6.8';
+/* PortOS OS v13.0.6.9 — Monthly Financial Command Centre. */
+const APP_VERSION='OS v13.0.6.9';
 const K={endpoint:'pt13_endpoint',token:'pt13_token',cache:'pt13_cache',pin:'pt13_pin_hash',salt:'pt13_pin_salt',mask:'pt13_values_masked',unlocked:'pt13_unlocked_until',away:'pt13_away_at',theme:'pt13_theme'};
 const SESSION_MS=5*60*1000, AWAY_MS=60*1000;
 const PAGES=[['dashboard','dashboard','Dashboard'],['monthly','monthly','Monthly'],['portfolio','portfolio','Portfolio'],['settings','settings','Settings']];
@@ -60,8 +60,8 @@ const COST_CENTRE_LABELS=Object.fromEntries(COST_CENTRE_ORDER);
 const budgetComparisonAvailable=month=>monthCompare(month,BUDGET_FRAMEWORK_START)>=0;
 const budgetBoundaryNote=()=>`Budget structure changed in October 2026. Plan comparison is available from ${BUDGET_FRAMEWORK_START} onward.`;
 const monthLabel=m=>m==='OPENING'?'Starting baseline':new Date(`${m}-01T00:00:00`).toLocaleDateString('en-GB',{month:'short',year:'numeric'});
-const money=v=>S.masked?'Rp ••••••':`Rp ${Math.round(n(v)).toLocaleString('en-US')}`;
-const compact=v=>{if(S.masked)return 'Rp ••••••';const x=n(v),a=Math.abs(x),unit=a<1000000?'K':a<1000000000?'M':'B',div=unit==='K'?1000:unit==='M'?1000000:1000000000;return `Rp ${(x/div).toFixed(2)}${unit}`};
+const MINUS='−';const money=v=>{if(S.masked)return 'Rp ••••••';const x=Math.round(n(v));return `${x<0?MINUS:''}Rp ${Math.abs(x).toLocaleString('en-US')}`};
+const compactUnit=(v,unit)=>{if(S.masked)return 'Rp ••••••';const x=n(v);if(x===0)return 'Rp 0';const div=unit==='K'?1e3:unit==='M'?1e6:1e9;return `${x<0?MINUS:''}Rp ${(Math.abs(x)/div).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}${unit}`};const compact=v=>{if(S.masked)return 'Rp ••••••';const x=n(v);if(x===0)return 'Rp 0';const a=Math.abs(x);const unit=a>=999.995e6?'B':a>=999.995e3?'M':'K';return compactUnit(x,unit)};
 const compactAxis=v=>S.masked?'••':compact(v).replace(/^Rp\s*/,'');
 const pct=v=>S.masked?'••••••':`${n(v)>=0?'+':''}${n(v).toFixed(2)}%`;
 const mult=v=>S.masked?'••••••':`${n(v).toFixed(1)}×`;
@@ -649,7 +649,7 @@ function dashboardInstitutionSummaryData(month){
 function dashboardPortfolioSummaryHtml(month){
   const data=dashboardInstitutionSummaryData(month),active=data.groups.filter(g=>Math.abs(n(g.subtotal))>0.000001||g.holdings.length>0),shares=active.filter(g=>n(g.subtotal)>0),grand=shares.reduce((t,g)=>t+n(g.subtotal),0),opacities=['.92','.62','.38','.24','.16','.10'];
   const shareBar=shares.length?`<div class="share-bar" role="img" aria-label="Institution allocation">${shares.map((g,i)=>`<span style="width:${grand?Math.max(0,n(g.subtotal)/grand*100):0}%;background:rgba(255,255,255,${opacities[i%opacities.length]})" title="${esc(g.name)}"></span>`).join('')}</div><div class="share-legend">${shares.map((g,i)=>`<div class="lg"><span><i style="background:rgba(255,255,255,${opacities[i%opacities.length]})"></i>${esc(g.name)}</span><strong>${compact(g.subtotal)}</strong></div>`).join('')}</div>`:'';
-  const delta=Math.abs(data.unrealised)>0.000001?`<div class="hero-principal-line"><span>Principal basis ${compact(data.principalTotal)}</span><span class="${data.unrealised<0?'neg':'pos'}">unrealised ${S.masked?'Rp ••••••':`${data.unrealised<0?'−':'+'}${compact(Math.abs(data.unrealised))}`}</span></div>`:'';
+  const delta=Math.abs(data.unrealised)>0.000001?`<div class="hero-principal-line"><span>Principal basis ${compactUnit(data.principalTotal,'M')}</span><span class="${data.unrealised<0?'neg':'pos'}">unrealised ${S.masked?'Rp ••••••':`${data.unrealised<0?'−':'+'}${compact(Math.abs(data.unrealised))}`}</span></div>`:'';
   const holdings=active.map(g=>`<details class="dashboard-institution-row"><summary><span class="dashboard-institution-summary-copy"><span class="dashboard-institution-name">${esc(g.name)}</span><small>${esc(g.basis)}</small></span><strong>${compact(g.subtotal)}</strong></summary><div class="dashboard-institution-holdings">${g.holdings.length?g.holdings.map(h=>{
     const changed=h.kind==='investment'&&h.reconciled&&Math.abs(n(h.amount)-n(h.principal))>0.000001;
     const marketBasis=changed||h.stale?`market value ${esc(dashboardObservedDateLabel(h.observed)||monthLabel(h.marketMonth))}${h.stale?' (stale)':''} · principal ${compact(h.principal)}`:esc(h.basis);
@@ -827,7 +827,7 @@ const REPORT_PRESETS={
   portfolio:['summary','investment','growth'],
   cash_receivables:['cash','receivables']
 };
-const reportMoney=v=>`Rp ${Math.round(n(v)).toLocaleString('en-US')}`;
+const reportMoney=v=>{const x=Math.round(n(v));return `${x<0?MINUS:''}Rp ${Math.abs(x).toLocaleString('en-US')}`};
 const reportSigned=v=>`${n(v)>=0?'+ ':'− '}${reportMoney(Math.abs(n(v)))}`;
 const reportPct=v=>`${n(v)>=0?'+':''}${n(v).toFixed(2)}%`;
 function reportBasisFor(month){
@@ -1199,11 +1199,9 @@ function mfcOverview(month,status,f,budget,rate){
   const out=future?(plannedCash?budget.cashOutflowPlan:null):budget.cashOutflow,thp=budget.thp;
   const cashComparable=Number.isFinite(out)&&Number.isFinite(thp)&&thp>0;
   const used=cashComparable?out/thp*100:null,headroom=cashComparable?thp-out:null;
-  const cashStatus=out>thp?'Over limit':out===thp?'At limit':'Within limit';
   const cash=mfcCard('cash','Cash outflow against THP',future?'Planned cash outflow':past?'Recorded cash outflow':'Actual cash outflow',
     `<div class="mfc-cash-summary"><div><div class="mfc-value">${Number.isFinite(out)?mfcMoney(out):'No cash outflow plan available'}</div>
-    <p class="mfc-basis">THP threshold: ${mfcMoney(thp)}</p>
-    ${cashComparable?mfcState(cashStatus,headroom<0?'neg':''):''}</div>${mfcGauge(used)}</div>
+    </div>${mfcGauge(used)}</div>
     ${mfcLine(cashComparable&&!S.masked&&headroom<0?'Amount exceeded':'THP headroom',mfcMoney(Number.isFinite(headroom)?Math.abs(headroom):null))}
     ${mfcLink('mfc-figures','View cash outflow details')}`);
   let allowanceBody='';
@@ -1217,9 +1215,9 @@ function mfcOverview(month,status,f,budget,rate){
       allowanceBody=`<div class="mfc-budget-summary"><div><p class="mfc-basis">${budgetCaption}</p><div class="mfc-value">${mfcMoney(Math.abs(rate.remain))}</div></div>
       ${Number.isFinite(spendingPct)?`<strong class="mfc-budget-percent">${mfcPercent(spendingPct)}</strong>`:''}</div>
       ${mfcProgress(spendingPct,'Controllable budget used')}
-      ${mfcLine('Recorded spending',mfcMoney(rate.spent))}${mfcLine('Planned controllable budget',mfcMoney(rate.budget))}`;
+      `;
     }
-    if(status==='current')allowanceBody+=`<div class="mfc-allowance-tiles">${mfcTile('Daily allowance',rate.daily)}${mfcTile('Weekly allowance',rate.weekly)}</div><p class="mfc-basis">Days remaining: ${rate.days}</p>`;
+    if(status==='current')allowanceBody+=`<div class="mfc-allowance-tiles">${mfcTile(`Daily allowance · ${rate.days} ${rate.days===1?'day':'days'} left`,rate.daily)}</div>`;
     allowanceBody+=mfcLink('mfc-spending','View spending-rate breakdown');
   }
   const allowance=mfcCard('allowance','Controllable spending allowance',future?'Future month plan':past?'Historical spending':'Current-month spending rate',allowanceBody);

@@ -35,7 +35,7 @@
 /* Samsung Internet and other browsers can recognise the system dark palette.
    Explicit data-theme=light always keeps the light palette. The token body is
    generated from the same declarations as the explicit dark theme. */
-@media(prefers-color-scheme:dark){
+@media (prefers-color-scheme:dark){
   :root:not([data-theme="light"]){
   --teal:#23c7bc;--bg:#060c14;--surface:#142335;--surface-2:#1a2b40;
   --ink:#eaf1f7;--ink-2:#b3c2d0;--ink-3:#a1b0bf;
@@ -468,7 +468,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .report-print-chart{display:none}
 
 /* Mobile density and responsive layout */
-@media(max-width:719px){
+@media (max-width:719px){
   .topbar{display:flex;flex-wrap:wrap;min-height:56px;padding:8px 16px;row-gap:4px}
   .topbar-context{flex:1;min-width:0;flex-wrap:wrap;gap:0}
   .topbar-title h1{display:none}.topbar-title{min-width:0}
@@ -500,7 +500,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   .report-table-wrap{overflow-x:auto}
   .filters select,.filters input{flex:1 1 calc(50% - 8px);min-width:0}
 }
-@media(min-width:720px){
+@media (min-width:720px){
   .topbar{min-height:64px;padding:8px 24px}
   .page{padding:24px 24px calc(136px + env(safe-area-inset-bottom))}
   .grid-2{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -517,7 +517,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   .monthly-overview-grid,.monthly-detail-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
   .chart-wrap{height:308px}
 }
-@media(min-width:980px){
+@media (min-width:980px){
   .sidebar{display:flex}
   .workspace{margin-left:280px}
   .topbar{padding:8px 32px}
@@ -545,7 +545,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   .metric{min-height:112px}
 }
 /* Reduce transparency / backdrop fallback */
-@media(prefers-reduced-transparency:reduce){
+@media (prefers-reduced-transparency:reduce){
   .glass,.sidebar,.mobile-nav,.month-switch,.segmented,.modal,.lock-card,.public-card,.toast,.topbar,.icon-btn,.fab{background:var(--surface);-webkit-backdrop-filter:none;backdrop-filter:none}
   .fab{background:var(--accent)}
 }
@@ -553,13 +553,13 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   .glass,.sidebar,.mobile-nav,.month-switch,.segmented,.modal,.lock-card,.public-card,.toast,.topbar,.icon-btn,.fab{background:var(--surface);-webkit-backdrop-filter:none;backdrop-filter:none}
   .fab{background:var(--accent)}
 }
-@media(prefers-reduced-motion:reduce){
+@media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.01ms;animation-iteration-count:1;transition-duration:.01ms;scroll-behavior:auto}
 }
 /* Final interaction safeguards */
 .header-actions .desktop-record{display:none}
 .plan-scenario-help{flex:0 1 auto}
-@media(min-width:980px){.header-actions .desktop-record{display:inline-flex}}
+@media (min-width:980px){.header-actions .desktop-record{display:inline-flex}}
 /* Long destructive-action labels wrap safely on narrow phones. */
 .danger-zone .btn,.danger-zone .small-btn{max-width:100%;height:auto;min-height:44px;white-space:normal;overflow-wrap:anywhere;text-align:center;padding:12px 16px}
 /* Monthly budget is a single structured ledger rather than decorative KPIs. */
@@ -595,7 +595,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .spend-kind-table th:first-child,.spend-kind-table td:first-child{text-align:left;white-space:normal;overflow-wrap:break-word}
 .spend-kind-note{font-size:12px;color:var(--ink-3);margin:12px 0 0}
 .txn-feed-list .txn-type{display:none}
-@media(max-width:719px){
+@media (max-width:719px){
  .spend-kind-table{min-width:510px;table-layout:auto;font-size:11px}
  .spend-kind-table th,.spend-kind-table td{padding:8px 4px;white-space:nowrap}
  .spend-kind-table th:first-child,.spend-kind-table td:first-child{min-width:120px;white-space:normal;overflow-wrap:break-word}
@@ -657,7 +657,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .mfc-detail-body>h3{padding:8px 0;font-size:14px}
 #mfc-more-attention{margin-bottom:0}
 #mfc-composition .monthly-overview-grid,#mfc-expense .expense-breakdown-card{min-width:0}
-@media(max-width:559px){.mfc-grid{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:559px){.mfc-grid{grid-template-columns:minmax(0,1fr)}}
 
 /* Monthly Live Allowance spacing; other panels keep their existing styles. */
 #mfc-spending .mfc-detail-body > .card > .grid-2{
@@ -685,13 +685,13 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 
 /* Monthly overview only. */
 #mfc-centre .mfc-grid{gap:8px}
-#mfc-centre .mfc-card{padding:10px 12px;gap:3px}
+#mfc-centre .mfc-card{padding:14px 16px;gap:6px}
 #mfc-centre .mfc-card h3{font-size:1rem;line-height:1.25}
-#mfc-centre .mfc-value{font-size:clamp(1.15rem,4.8vw,1.75rem);line-height:1.08}
+#mfc-centre .mfc-value{font-size:clamp(1.35rem,5vw,1.75rem);line-height:1.15}
 #mfc-centre .mfc-basis,#mfc-centre .mfc-line,#mfc-centre .mfc-card-status{line-height:1.25}
 #mfc-centre .mfc-line{font-size:.93rem}
-#mfc-centre .mfc-card .mfc-link{min-height:44px;padding:3px 8px}
-#mfc-centre .mfc-progress{margin:2px 0;height:5px}
+#mfc-centre .mfc-card .mfc-link{min-height:44px;padding:6px 10px}
+#mfc-centre .mfc-progress{margin:4px 0;height:6px}
 .mfc-cash-summary,.mfc-budget-summary{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .mfc-cash-summary>div:first-child,.mfc-budget-summary>div:first-child{min-width:0}
 .mfc-ring{display:grid;place-items:center;flex:none;width:80px;height:80px;max-width:40%;position:relative;color:var(--accent)}
@@ -699,22 +699,20 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .mfc-ring svg{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke-width:5}
 .mfc-ring-track{stroke:var(--surface-2)}
 .mfc-ring-value{stroke:currentColor}
-.mfc-ring-label{display:grid;gap:1px;text-align:center;min-width:0;max-width:100%;overflow-wrap:anywhere;color:var(--ink-2);line-height:1.1;font-size:.8rem}
+.mfc-ring-label{display:grid;gap:1px;text-align:center;min-width:0;max-width:100%;color:var(--ink-2);line-height:1.1;font-size:.8rem}
 .mfc-ring-label strong{font-size:.98rem;font-variant-numeric:tabular-nums}
 .mfc-ring .mfc-ring-label{position:relative;max-width:85%}
-.mfc-budget-percent{min-width:0;overflow-wrap:anywhere}
+.mfc-budget-percent{min-width:0}
 .mfc-allowance-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));gap:6px}
-.mfc-allowance-tile{background:var(--surface-2);border-radius:7px;min-width:0;display:grid;gap:1px;padding:5px 7px;overflow-wrap:anywhere}
+.mfc-allowance-tile{background:var(--surface-2);border-radius:7px;min-width:0;display:grid;gap:1px;padding:6px 9px}
 .mfc-allowance-tile span{font-size:.87rem;color:var(--ink-2)}
 .mfc-allowance-tile strong{font-variant-numeric:tabular-nums}
 .mfc-attention>#mfc-attention>summary{display:flex;align-items:center;gap:6px}
-@media (min-width:400px) and (max-width:559px){
-  #mfc-centre .mfc-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
-  #mfc-centre [data-mfc-card="cash"],#mfc-centre [data-mfc-card="allowance"]{grid-column:1/-1}
-}
-@media (max-width:359px){
-  .mfc-allowance-tiles{grid-template-columns:minmax(0,1fr)}
-}
-@media (min-width:360px) and (max-width:559px){
-  .mfc-allowance-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
-}
+
+
+
+
+/* Every money figure aligns digit-for-digit between rows. */
+.row-val,.metric-value,.value,.holding-value,.amount-right,.txn-amount,
+.report-kpi-value,.portfolio-recorded-subtotal,.hero-value,
+.hero-principal-line span{font-variant-numeric:tabular-nums}
