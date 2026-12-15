@@ -141,7 +141,7 @@ with sync_playwright() as pw:
           source_account_id:'wallet',origination_date:today()}})
         const receivable_id=result.receivable.receivable_id
         await post('updateReceivableMetadata',{receivable_id,updates:{notes:'test'}})
-        await post('recordReceivableSettlement',{settlement:{receivable_id,amount:500,account_id:'wallet'}})
+        await post('recordReceivableSettlement',{settlement:{transaction_date:today(),receivable_id,amount:500,account_id:'wallet'}})
         const rec=(await post('getAll')).receivables.at(-1)
         if(rec.status!=='Settled'||rec.notes!=='test')throw Error('receivable')
         await post('saveMonthSnapshot',{reporting_month:latestClosed(),status:'confirmed_closed',
@@ -162,7 +162,7 @@ with sync_playwright() as pw:
     context.route('**/app.js*',lambda route:route.abort())
     p.reload()
     assert not p.locator('#app').is_visible() and 'unavailable' in p.inner_text('#stage')
-    print('requests' ,sorted(requests))
+    print('requests',sorted(requests))
     assert all(url.startswith(origin+'/') for url in requests)
     browser.close()
 server.shutdown()
