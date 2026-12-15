@@ -1,0 +1,57 @@
+// Injected inside the staging bundle only. Each call gets a private copy.
+// Commit a write once, after all validation and linked row changes succeed.
+async function post(action, body={}) {
+  const nowIso=()=>new Date().toISOString()
+  const newId=prefix=>prefix+'_'+crypto.randomUUID()
+  const isoDate=value=>value instanceof Date ? localDateString(value) : String(value||'').slice(0,10)
+  const monthKey=value=>isoDate(value).slice(0,7)
+  const stored=localStorage.getItem(K.cache)
+  const data=stored===null ? synthetic(thisMonth()) : JSON.parse(stored)
+  const {accounts,instruments,categories}=data.config
+  const tables={Config_Accounts:accounts, Config_Instruments:instruments, Config_Categories:categories,
+    Workbook:data.transactions, AccountBalances:data.accountBalances, Asset_Valuations:data.assetValuations,
+    Receivables:data.receivables, Portfolio_Snapshots:data.portfolioSnapshots}
+  if(Object.values(tables).some(rows=>!Array.isArray(rows)) || !accounts.length ||
+     !categories.length || !instruments.length || !data.monthlyPlan?.length)
+    throw Error('Invalid staging fixture')
+  if(action==='getAll')return {...data,ok:true,privateData:true,version:APP_VERSION,lastSync:nowIso()}
+
+  // Model header row 1 and one-based sheet positions for the pinned row handlers.
+  const readRows=name=>tables[name]
+  const ensureSheet=name=>({name,rows:tables[name],deleteRow(row){this.rows.splice(row-2,1)}})
+  function findRowByValue(sheet,col,value){
+    const field=HEADERS[sheet.name][col-1]
+    const i=sheet.rows.findIndex(r=>r[field]===value)
+    return i<0?0:i+2
+  }
+  function appendObject(name,headers,obj){tables[name].push(obj);return obj}
+  function updateObjectAt(sheet,row,headers,obj){
+    if(!sheet.rows[row-2])throw Error('Missing staging row')
+    return sheet.rows[row-2]=obj
+  }
+  // Synchronous in-memory operations have no server lock.
+  const LockService={getScriptLock:()=>({waitLock(){},releaseLock(){}})}
+
+  /* ROW_HANDLERS */
+
+  function normalizeTransaction(input,...args){
+    if(input.transaction_type!=='reallocation')return normalizeStandard(input,...args)
+    const asset=side=>{
+      const account=input[side+'_account_id'], instrument=input[side+'_instrument_id']
+      if(account && !instrument && accounts.some(a=>a.account_id===account))return account
+      if(!account && instrument && instruments.some(i=>i.instrument_id===instrument))return instrument
+      throw Error('Unknown staging asset')
+    }
+    if(asset('from')===asset('to') || !(input.from_instrument_id||input.to_instrument_id) ||
+       !(number(input.amount)>0) || !input.transaction_date)throw Error('Invalid reallocation')
+    return {...input,amount:number(input.amount),transaction_id:input.transaction_id||newId('tx'),
+      reporting_month:monthKey(input.transaction_date),created_timestamp:input.created_timestamp||nowIso(),
+      last_updated_timestamp:nowIso(),source:'synthetic'}
+  }
+  function respond(result){
+    localStorage.setItem(K.cache,JSON.stringify(data))
+    return structuredClone(result)
+  }
+  /* ACTIONS */
+  throw Error('Unsupported staging action')
+}
