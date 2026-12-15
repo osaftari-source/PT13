@@ -75,6 +75,7 @@ def test_hosts(browser):
             assert page.locator('#app').is_visible() and not errors, (host,errors)
             assert page.evaluate("Chart.version==='4.4.1' && S.data.privateData && S.page==='dashboard'")
         else:
+            assert page.inner_text('#stageStatus') == 'Synthetic data unavailable'
             assert errors == ['Invalid staging host'], (host,errors)
             assert not page.locator('#app').is_visible()
             assert page.evaluate('reads.length===0 && localStorage.length===0')

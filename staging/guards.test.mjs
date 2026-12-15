@@ -1,3 +1,4 @@
+// Run through staging/test.py, which rebuilds dist for HEAD before these checks.
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {checkStorage, localChart} from './guards.mjs'

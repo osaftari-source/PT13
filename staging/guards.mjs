@@ -19,5 +19,5 @@ export function checkStorage(js) {
     .replace(/(?<![\w$.])localStorage\.getItem\(K\.(mask|theme|cache)\)/g, '')
     .replace(/(?<![\w$.])localStorage\.setItem\(K\.(mask|theme|cache),/g, '(')
   if (/localStorage|sessionStorage|indexedDB|IDBFactory|caches|CacheStorage|Storage\.prototype|openDatabase|storageBuckets|navigator\.storage/i.test(remaining))
-    throw Error('Unexpected staging storage access')
+    throw Error('Unexpected staging storage access (literal scan includes comments and strings)')
 }

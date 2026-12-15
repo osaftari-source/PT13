@@ -60,11 +60,20 @@ Osman reports a working individual deployment at 257b9b5f.portos-staging.pages.d
 The exact project hostname was missing from the previous guard. Owner-saved
 configuration as of 15 December 2026 is shown below. No provider changes were made.
 
-| Setting | Owner-reported value |
-| --- | --- |
-| Production branch | portos-staging-disabled, automatic production deployments off |
-| Preview branches | Custom, include infra/portos-staging, exclude main |
-| Build command | Remains pinned to the previous reviewed commit |
+| Setting | Required controls | Owner-reported state |
+| --- | --- | --- |
+| Source | GitHub osaftari-source/PT13 only, no fork builds or deploy hooks | Unverified |
+| Production branch | Reserved portos-staging-disabled, automatic production deployments off | portos-staging-disabled, automatic production deployments disabled |
+| Preview branches | Custom, include only literal infra/portos-staging, exclude main, no wildcard includes | Custom, include infra/portos-staging, exclude main |
+| Build | Repository root, Node 22+, `npm ci --prefix staging --ignore-scripts --no-audit && node staging/build.mjs` | Pinned to the previous reviewed commit. Exact live command and runtime unverified. Leave the pin unchanged. |
+| Output | staging/dist | Unverified |
+| Secrets, bindings, custom domains, analytics | None | Unverified |
+
+These are review criteria for the free Git-integrated portos-staging project.
+The required build sequence describes the steps inside the approved pin.
+Do not replace the pinned command with the unpinned sequence. Stop before
+connecting Git if setup would trigger an uncontrolled initial deployment.
+A different project slug requires a new host guard review.
 
 Treat portos-staging.pages.dev as the last deployment assigned to the project
 alias. A preview push does not establish which SHA the alias serves. Check the
@@ -86,7 +95,10 @@ complete script tag (including any attribute changes), package pin, installed
 version and SHA-256 of the bytes it writes. The npm file matched the
 [cdnjs repository file](https://github.com/cdnjs/cdnjs/blob/master/ajax/libs/Chart.js/4.4.1/chart.umd.js)
 at Git blob 44f80651b852b5af15a373e3c8408ffb5761a767.
-Direct CDN verification returned HTTP 403.
+Reproduce the blob ID with
+`git hash-object staging/node_modules/chart.js/dist/chart.umd.js` and compare
+with the cdnjs GitHub contents API sha for that path. Direct CDN verification
+returned HTTP 403.
 
 Verify settings before enabling preview pushes. Require a clean checkout,
 matching origin, CF_PAGES_BRANCH and CF_PAGES_COMMIT_SHA equal to Git HEAD
