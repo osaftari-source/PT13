@@ -2,7 +2,9 @@
 
 ## Framework artifacts and exercise
 
-Use baseline 99c4bc8d599593497d737ee0dcc507d7bc0118f2 and a committed candidate.
+For INFRA-002 only, compare the committed candidate with baseline
+99c4bc8d599593497d737ee0dcc507d7bc0118f2. For future tasks use the approved
+baseline, inventory and acceptance criteria for that task.
 
 1. Compare git diff --name-status --no-renames between commits to the exact
    required additions below. Compare git ls-tree -r entries by path for all
@@ -18,7 +20,8 @@ Use baseline 99c4bc8d599593497d737ee0dcc507d7bc0118f2 and a committed candidate.
 4. In a fresh Codex task on the candidate verify HEAD and explicitly locate and
    read the master, five roles and four development guides. Report automatic
    loading separately only if independently demonstrated.
-5. Run two harmless native read-only specialists on the integrated SHA. Capture
+5. Under the [documentation exception](AUTHORITY.md), run two harmless native
+   read-only specialists on the integrated SHA. Capture
    simultaneous running state and both [reports](HANDOFF.md) outside PT13.
    Mark unavailable checks NOT RUN. Confirm no production access or mutations.
 

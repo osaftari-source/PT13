@@ -27,6 +27,7 @@ deployment settings, merge production or deploy.
 | Separately authorized backend modification | A03, A04, A05 |
 
 Combine requirements for mixed tasks. Schedule in waves of at most two.
-The INFRA-002 documentation exercise separately requests two read-only roles.
+The [INFRA-002 exercise](ACCEPTANCE.md) is an exception to the documentation
+row. It requires two read-only specialists for this test only.
 Activation alone grants no write access. A01 always performs the final security
 and authorization check.

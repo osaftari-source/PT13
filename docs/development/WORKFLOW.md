@@ -28,7 +28,7 @@ r1 or r2. Code r1 links the same-task spec PASS and exact spec SHA. Supply
 baseline, candidate, exact patch and SHA-256, inventory, integrity checks, tests,
 findings and limitations. Verify the verdict against the submitted revision.
 Only a BLOCKED r1 permits r2 with prior review link and blocker IDs. Escalate
-unresolved r2 blockers to Osman. Internal audits cannot replace Claude PASS.
+unresolved r2 blockers to the owner. Internal audits cannot replace Claude PASS.
 
 ## Release boundary
 
