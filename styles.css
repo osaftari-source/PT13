@@ -646,7 +646,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 /* The lead card stands alone above the detail sections. */
 .mfc-grid-lead{grid-template-columns:minmax(0,1fr)}
 .mfc-card{min-width:0;display:flex;flex-direction:column;align-items:stretch;gap:8px}
-.mfc-card h3,.mfc-attention h2,.mfc-detail-body>h3{margin:0}
+.mfc-card h3,.mfc-detail-body>h3{margin:0}
 .mfc-card p{margin:0}
 .mfc-basis{font-size:12px;color:var(--ink-3)}
 .mfc-value{font-size:clamp(1rem,2vw,1.45rem);font-weight:600;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
@@ -662,9 +662,6 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .mfc-budget-percent.pos{color:var(--pos)}
 .mfc-link{min-height:44px;max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:left}
 .mfc-card .mfc-link{margin-top:auto;align-self:flex-start}
-.mfc-attention{margin-top:12px}
-.mfc-attention ul{display:grid;gap:4px;list-style:none;padding:0;margin:8px 0 0}
-.mfc-alert-warning .mfc-link{color:var(--warn)}
 .mfc-details{margin:12px 0;scroll-margin-top:112px}
 .mfc-details>summary{min-height:44px}
 .mfc-detail-body{min-width:0;padding:8px 0 0}
@@ -713,7 +710,6 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .mfc-allowance-tile{background:var(--surface-2);border-radius:7px;min-width:0;display:grid;gap:1px;padding:6px 9px}
 .mfc-allowance-tile span{font-size:.87rem;color:var(--ink-2)}
 .mfc-allowance-tile strong{font-variant-numeric:tabular-nums}
-.mfc-attention>#mfc-attention>summary{display:flex;align-items:center;gap:6px}
 
 
 
