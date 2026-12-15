@@ -61,3 +61,34 @@ export function synthetic(month) {
   }
   return data
 }
+
+// Isolated comparison input. Never changes the default staging dataset.
+export function monthlyCases() {
+  const month='2026-12', d=synthetic(month)
+  const food=d.config.categories.find(c=>c.category_id==='food')
+  food.include_in_spending_composition=true
+  d.config.categories.push(
+    {...food,category_id:'gold_instalment',cost_centre:'committed_investment',
+      include_in_spending_composition:false,include_in_spending_rate:false},
+    {category_id:'demo_yield',transaction_type:'income',active:true,
+      include_in_investment_earnings:true,allow_transaction_entry:false})
+  const tx=d.transactions.filter(t=>t.reporting_month===month)
+  Object.assign(tx.find(t=>t.transaction_type==='split_bill'),{
+    reimbursement_status:'reimbursed',reimbursement_amount:20000,
+    reimbursement_date:month+'-12',reimbursement_account_id:'wallet'})
+  tx.find(t=>t.transaction_type==='transfer').transaction_date=month+'-10'
+  for(const actual_balance of [180000,200000])
+    d.accountBalances.push({account_id:'wallet',reporting_month:month,actual_balance,
+      balance_observed_date:month+'-08',status:'confirmed'})
+  for(const [section,category_id,planned_amount,plan_classification] of [
+    ['sinking','holiday',-50000,'draw'],['investments','gold_instalment',100000,'regular'],
+    ['income','demo_yield',91000,'variable']])
+    d.monthlyPlan.push({section,category_id,planned_amount,plan_classification,reporting_month:month,active:true})
+  for(const [transaction_type,category_id,amount] of [
+    ['expense','gold_instalment',100000],['income','demo_yield',91000],
+    ['transfer','',1000],['transfer','',2000]])
+    d.transactions.push({transaction_type,category_id,amount,transaction_id:'extra-'+amount,
+      reporting_month:month,transaction_date:month+'-01',source:'synthetic',
+      ...(transaction_type==='transfer'?{from_account_id:'bni_saving',to_account_id:'wallet'}:{account_id:'bni_saving'})})
+  return d
+}

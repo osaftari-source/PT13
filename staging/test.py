@@ -1,5 +1,6 @@
 """Run from PT13 root after build. Only loopback output is served."""
 import hashlib
+import json
 import os
 import subprocess
 import threading
@@ -10,10 +11,20 @@ from playwright.sync_api import sync_playwright
 root = Path('staging/dist')
 baseline = '4ae3f2b9e07f6d453609ea27349391c6e0b29f85'
 files = subprocess.check_output(['git','ls-tree','-r','--name-only',baseline]).decode().splitlines()
+approved = '2f2cc7647028182c14697b4a71b81952236d4a05'
 for path in files:
-    assert Path(path).read_bytes() == subprocess.check_output(['git','show',baseline+':'+path]), path
+    assert subprocess.check_output(['git','show',approved+':'+path]) == subprocess.check_output(['git','show',baseline+':'+path]), path
 assert len(files)==75
-print('Baseline files identical',len(files))
+print('Historic files identical at approved baseline',len(files))
+allowed = {'app.js','styles.css','service-worker.js','index.html','staging/test.py',
+           'staging/fixture.mjs','CHANGELOG_OS_v13_0_6_7.md'}
+def inventory(ref):
+    rows = subprocess.check_output(['git','ls-tree','-r',ref],text=True).splitlines()
+    return {path:entry for entry,path in (row.split('\t',1) for row in rows)}
+before,after = inventory(approved),inventory('HEAD')
+assert len(before)==95 and after.keys()==before.keys()|{'CHANGELOG_OS_v13_0_6_7.md'}
+for path,entry in before.items():
+    assert after[path][:6]==entry[:6] and (path in allowed or entry==after[path]),path
 head = subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip()
 for branch,sha in [('',head),('infra/portos-staging',''),('main',head),('fork/topic',head),
                    ('infra/portos-staging','0'*40),('infra/portos-staging',head)]:
@@ -212,12 +223,140 @@ class Handler(SimpleHTTPRequestHandler):
         super().end_headers()
 
 
+def monthly_suite(browser):
+    cases = json.loads(subprocess.check_output(['node','--input-type=module','-e',
+        "import {monthlyCases} from './staging/fixture.mjs';console.log(JSON.stringify(monthlyCases()))"]))
+    def visit():
+        ctx = browser.new_context(viewport={'width':412,'height':915},timezone_id='Asia/Jakarta',
+                                  reduced_motion='reduce',service_workers='block')
+        monitor(ctx)
+        ctx.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+        p=ctx.new_page()
+        p.set_default_timeout(4000)
+        p.clock.set_fixed_time('2026-12-15T05:00:00Z')
+        p.goto(origin+'/')
+        p.wait_for_function('S.data?.privateData')
+        return p
+
+    def outputs(p):
+        result={}
+        for fixture in [None,cases]:
+            if fixture:
+                p.evaluate('d=>Object.assign(S.data,d)',fixture)
+            for scenario in ['base','guaranteed_only']:
+                for month in ['2026-11','2026-12','2027-01']:
+                    key=f"{'edge' if fixture else 'original'}-{scenario}-{month}"
+                    result[key]=p.evaluate("""([m,s])=>{
+                      S.month=m;S.planScenario=s;
+                      const exp=expenseComposition(m);
+                      return {exp,rate:spendingRateData(exp,m),budget:budgetFrameworkData(m),
+                        forecast:monthlyForecast(m),investment:actualInvestmentTotal(m),
+                        consumption:transactions(m).map(consumptionExpense),investPlan:investmentForecast(m),
+                        income:planIncomeUpdated(m),expense:planExpenseUpdated(m),draw:plannedSinkingDraws(m),
+                        liquid:monthlyLiquidBalances(m),wallet:walletBalanceForMonth(m)}
+                    }""",[month,scenario])
+        return result
+
+    global root
+    if os.getenv('PORTOS_BASE_DIST'):
+        dist=Path(os.environ['PORTOS_BASE_DIST']).resolve()
+        assert dist.parts[-2:]==('staging','dist')
+        assert subprocess.check_output(['git','rev-parse','HEAD'],cwd=dist.parents[1],text=True).strip()==approved
+        candidate=root
+        try:
+            root=dist
+            old=visit()
+            assert approved[:12] in old.inner_text('#stage')
+            reference=outputs(old)
+            old.context.close()
+        finally:
+            root=candidate
+    else:
+        print('AC04 comparison NOT RUN. Set PORTOS_BASE_DIST to isolated baseline staging/dist.')
+    p=visit()
+    ev=p.evaluate
+    actual=outputs(p)
+    if os.getenv('PORTOS_BASE_DIST'):
+        assert actual==reference,[k for k in actual if actual[k]!=reference[k]]
+        print('AC04 equal complete outputs',len(actual),hashlib.sha256(json.dumps(actual,sort_keys=True).encode()).hexdigest())
+    edge=actual['edge-base-2026-12']
+    assert edge['investment']==400000 and edge['draw']==50000
+    assert edge['wallet']['amount']==270000 and edge['liquid']['wallet']['amount']==270000
+    assert edge['rate']['spent']==690000 and edge['rate']['daily']==30000 and edge['rate']['weekly']==210000
+    assert edge['income']==8500000 and sum(edge['consumption'])==690000
+    ev("S.month='2026-12';S.planScenario='base';navigateToPage('monthly')")
+    ev("""() => {
+      const m=S.month, b=budgetFrameworkData(m), r=spendingRateData(expenseComposition(m),m);
+      function check(ok,label){if(!ok)throw Error(label)}
+      function view(x,limit=100){
+        const el=document.createElement('div')
+        el.innerHTML=mfcOverview(m,'current',{net:x,actualNet:x},
+          {...b,thp:limit,cashOutflow:x,investmentPlan:limit,investmentActual:x},
+          {...r,budget:limit,spent:x,remain:limit-x,daily:-1,weekly:-7})
+        return el
+      }
+      for(const [x,cash,spend] of [[84.999,'Within limit','Within budget'],[85,'Within limit','Approaching budget'],
+        [99.999,'Within limit','Approaching budget'],[100,'At limit','At budget'],[100.001,'Over limit','Over budget']]){
+        const t=view(x).textContent
+        check(t.includes(cash)&&t.includes(spend),x)
+      }
+      const over=view(120)
+      check(over.textContent.includes('Above target')&&over.textContent.includes('Daily deficit')
+        && over.textContent.includes('Weekly deficit')&&over.textContent.includes('120.0%'),'over')
+      for(const v of [null,0,-1,Infinity,NaN]){
+        const el=view(1,v)
+        check(!el.querySelector('[role=img]')&&!/Infinity|NaN/.test(el.innerHTML),'invalid denominator')
+      }
+      for(const x of [-1000,0,1000])
+        check(view(x).querySelector('[data-mfc-card=forecast]').textContent.includes(compact(x)),'net')
+    }""")
+    for width in [360,412,1440]:
+        p.set_viewport_size({'width':width,'height':915})
+        assert ev("""[...document.querySelectorAll('#mfc-centre button')].every(b=>b.offsetWidth>=44&&b.offsetHeight>=44)""")
+        assert ev("matchMedia('(prefers-reduced-motion: reduce)').matches")
+        ev("""document.documentElement.style.fontSize='200%';
+              document.querySelectorAll('.mfc-value').forEach(e=>e.textContent='Rp 123.456.789.123.456')""")
+        assert ev("""[...document.querySelectorAll('#mfc-centre *')].every(e=>!e.clientWidth||e.scrollWidth<=e.clientWidth+1)"""),width
+        ev("document.documentElement.style.fontSize='';renderMonthly()")
+    p.set_viewport_size({'width':412,'height':915})
+    p.locator('#mfc-centre button').first.focus()
+    p.keyboard.press('Tab')
+    assert ev("document.activeElement.dataset.mfcTarget==='mfc-spending' && getComputedStyle(document.activeElement).outlineStyle!=='none'")
+    p.keyboard.press('Enter')
+    assert ev("$('mfc-spending').open && document.activeElement.closest('#mfc-spending') && scrollY>0")
+    assert ev("()=>{const y=scrollY;renderMonthly();return $('mfc-spending').open&&Math.abs(scrollY-y)<2}")
+    assert ev('!S.charts.spending')
+    p.click('#mfc-composition > summary')
+    p.wait_for_function('S.charts.spending?.data.datasets[0].data.length>0')
+    ev('S.masked=true;renderMonthly();renderMonthly()')
+    for section in ['centre','figures','spending','composition','kind','expense','investment','sinking']:
+        html=p.locator('#mfc-'+section).inner_html()
+        assert all(x not in html for x in ['--fill','width:','aria-valuenow','<canvas','%','Completed',
+            'within plan','over plan','class="pos"','class="neg"','deficit','Over limit','690.000']),section
+    ev('S.masked=false;renderMonthly()')
+    assert ev("!!S.charts.spending && !$('generateReport').disabled")
+    p.select_option('#txnType','expense')
+    assert ev("recentTransactionsFiltered().every(t=>t.transaction_type==='expense') && recentTransactionsFiltered().length>0")
+    p.select_option('#txnType','')
+    for button,index in [('showMore',0),('txnOlder',1),('txnNewer',0)]:
+        p.click('#'+button)
+        assert ev('S.txnPage')==index
+    p.click('#prevMonth')
+    assert ev("S.month==='2026-11'&&!$('generateReport').disabled&&!$('mfc-spending')&&!$('mfc-composition').open")
+    p.click('#nextMonth')
+    p.click('#nextMonth')
+    assert ev("S.month==='2027-01'&&$('generateReport').disabled&&!$('mfc-centre').querySelector('.mfc-tiles')")
+    p.context.close()
+    print('Monthly edge and interaction checks passed')
+
+
 server = ThreadingHTTPServer(('127.0.0.1',0),Handler)
 threading.Thread(target=server.serve_forever,daemon=True).start()
 origin = 'http://127.0.0.1:'+str(server.server_port)
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox'])
     test_hosts(browser)
+    monthly_suite(browser)
     for width in (360,412,1440):
         test_visible(browser,width)
     context = browser.new_context(viewport={'width':412,'height':915})
