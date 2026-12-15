@@ -1,6 +1,6 @@
 'use strict';
-/* PortOS OS v13.0.6.6 — Monthly Financial Command Centre. */
-const APP_VERSION='OS v13.0.6.6';
+/* PortOS OS v13.0.6.8 — Monthly Financial Command Centre. */
+const APP_VERSION='OS v13.0.6.8';
 const K={endpoint:'pt13_endpoint',token:'pt13_token',cache:'pt13_cache',pin:'pt13_pin_hash',salt:'pt13_pin_salt',mask:'pt13_values_masked',unlocked:'pt13_unlocked_until',away:'pt13_away_at',theme:'pt13_theme'};
 const SESSION_MS=5*60*1000, AWAY_MS=60*1000;
 const PAGES=[['dashboard','dashboard','Dashboard'],['monthly','monthly','Monthly'],['portfolio','portfolio','Portfolio'],['settings','settings','Settings']];
@@ -1181,6 +1181,12 @@ function mfcProgress(percent,label){
   const v=Math.min(100,Math.max(0,percent));
   return `<div class="bar-track mfc-progress" role="progressbar" aria-label="${label}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${v.toFixed(1)}"><div class="bar-fill" style="width:${v.toFixed(1)}%"></div></div>`;
 }
+function mfcGauge(percent){
+  if(S.masked||!Number.isFinite(percent))return '<div class="mfc-ring-label"><strong>'+mfcPercent(percent)+'</strong><span>THP used</span></div>';
+  const arc=Math.min(100,Math.max(0,percent)).toFixed(2);
+  return `<div class="mfc-ring${percent>100?' mfc-ring-over':''}"><svg viewBox="0 0 80 80" aria-hidden="true" focusable="false"><circle class="mfc-ring-track" cx="40" cy="40" r="34"/><circle class="mfc-ring-value" cx="40" cy="40" r="34" pathLength="100" stroke-dasharray="${arc} 100" transform="rotate(-90 40 40)"/></svg><div class="mfc-ring-label"><strong>${mfcPercent(percent)}</strong><span>THP used</span></div></div>`;
+}
+function mfcTile(label,value){return `<div class="mfc-allowance-tile"><span>${label}</span><strong>${mfcMoney(value)}</strong></div>`}
 function mfcState(text,tone=''){return S.masked?'<p class="mfc-card-status">Status hidden</p>':`<p class="mfc-card-status ${tone}">${text}</p>`}
 function mfcLine(label,value){return `<div class="mfc-line"><span>${label}</span><strong>${value}</strong></div>`}
 function mfcLink(target,text){return `<button type="button" class="small-btn mfc-link" data-mfc-target="${target}">${text}</button>`}
@@ -1195,17 +1201,25 @@ function mfcOverview(month,status,f,budget,rate){
   const used=cashComparable?out/thp*100:null,headroom=cashComparable?thp-out:null;
   const cashStatus=out>thp?'Over limit':out===thp?'At limit':'Within limit';
   const cash=mfcCard('cash','Cash outflow against THP',future?'Planned cash outflow':past?'Recorded cash outflow':'Actual cash outflow',
-    `<div class="mfc-value">${Number.isFinite(out)?mfcMoney(out):'No cash outflow plan available'}</div>${mfcLine('THP threshold',mfcMoney(thp))}
-    ${mfcLine('THP used',mfcPercent(used))}
+    `<div class="mfc-cash-summary"><div><div class="mfc-value">${Number.isFinite(out)?mfcMoney(out):'No cash outflow plan available'}</div>
+    <p class="mfc-basis">THP threshold: ${mfcMoney(thp)}</p>
+    ${cashComparable?mfcState(cashStatus,headroom<0?'neg':''):''}</div>${mfcGauge(used)}</div>
     ${mfcLine(cashComparable&&!S.masked&&headroom<0?'Amount exceeded':'THP headroom',mfcMoney(Number.isFinite(headroom)?Math.abs(headroom):null))}
-    ${mfcProgress(used,'THP utilization')}${cashComparable?mfcState(cashStatus,headroom<0?'neg':''):''}${mfcLink('mfc-figures','View cash outflow details')}`);
+    ${mfcLink('mfc-figures','View cash outflow details')}`);
   let allowanceBody='';
   if(month<'2026-12')allowanceBody='<p>Available from December 2026</p>';
   else if(!rate.available||!rate.rows.length)allowanceBody='<p>No controllable spending plan</p>';
   else{
-    allowanceBody=mfcLine('Planned controllable budget',mfcMoney(rate.budget));
-    if(!future)allowanceBody+=mfcLine('Recorded controllable spending',mfcMoney(rate.spent))+mfcLine(S.masked||rate.remain>=0?'Remaining budget':'Amount over budget',mfcMoney(Math.abs(rate.remain)));
-    if(status==='current')allowanceBody+=mfcLine('Days remaining',String(rate.days))+mfcLine('Daily allowance',mfcMoney(rate.daily))+mfcLine('Weekly allowance',mfcMoney(rate.weekly));
+    if(future) allowanceBody=mfcLine('Planned controllable budget',mfcMoney(rate.budget));
+    else{
+      const budgetCaption=S.masked||rate.remain>=0?'Remaining budget':'Amount over budget';
+      const spendingPct=Number.isFinite(rate.budget)&&rate.budget>0&&Number.isFinite(rate.spent)?rate.spent/rate.budget*100:null;
+      allowanceBody=`<div class="mfc-budget-summary"><div><p class="mfc-basis">${budgetCaption}</p><div class="mfc-value">${mfcMoney(Math.abs(rate.remain))}</div></div>
+      ${Number.isFinite(spendingPct)?`<strong class="mfc-budget-percent">${mfcPercent(spendingPct)}</strong>`:''}</div>
+      ${mfcProgress(spendingPct,'Controllable budget used')}
+      ${mfcLine('Recorded spending',mfcMoney(rate.spent))}${mfcLine('Planned controllable budget',mfcMoney(rate.budget))}`;
+    }
+    if(status==='current')allowanceBody+=`<div class="mfc-allowance-tiles">${mfcTile('Daily allowance',rate.daily)}${mfcTile('Weekly allowance',rate.weekly)}</div><p class="mfc-basis">Days remaining: ${rate.days}</p>`;
     allowanceBody+=mfcLink('mfc-spending','View spending-rate breakdown');
   }
   const allowance=mfcCard('allowance','Controllable spending allowance',future?'Future month plan':past?'Historical spending':'Current-month spending rate',allowanceBody);
@@ -1221,7 +1235,9 @@ function mfcOverview(month,status,f,budget,rate){
   const snapshot=snapshotStatus(month);
   const netBasis=past?(snapshot==='confirmed_closed'?'Recorded · confirmed snapshot':snapshot==='provisional_closed'?'Recorded · provisional snapshot':'Recorded · no confirmed snapshot'):(future?'Future projection':'Actual activity plus remaining plan');
   const projection=currentPlanScenario()==='guaranteed_only'?'Guaranteed income only':'Base projection';
-  const net=mfcCard('forecast',past?'Actual net cash flow':'Forecast net cash flow',netBasis,`<div class="mfc-value">${mfcMoney(past?f.actualNet:f.net)}</div>${!past?mfcLine('Projection basis',projection):''}${status==='current'?mfcLine('Actual net cash flow',mfcMoney(f.actualNet)):''}${mfcLink('mfc-figures','View monthly figures')}`);
+  const netValue=past?f.actualNet:f.net;
+  const netTone=!S.masked&&Number.isFinite(netValue)?netValue<0?' neg':netValue>0?' pos':'':'';
+  const net=mfcCard('forecast',past?'Actual net cash flow':'Forecast net cash flow',netBasis,`<div class="mfc-value${netTone}">${mfcMoney(netValue)}</div>${!past?mfcLine('Projection basis',projection):''}${status==='current'?mfcLine('Actual net cash flow',mfcMoney(f.actualNet)):''}${mfcLink('mfc-figures','View monthly figures')}`);
   return `<section id="mfc-centre" aria-labelledby="mfc-heading"><h2 class="section-title" id="mfc-heading">Financial command centre</h2><div class="mfc-grid">${cash}${allowance}${investment}${net}</div></section>`;
 }
 function mfcAttention(month,status,f,budget,rate){
@@ -1242,7 +1258,7 @@ function mfcAttention(month,status,f,budget,rate){
   if(!alerts.length)return '';
   alerts.sort((a,b)=>a.rank-b.rank||(a.id<b.id?-1:a.id>b.id?1:0));
   const render=({rank,label,target})=>`<li class="${rank<=3?'mfc-alert-warning':'mfc-alert-neutral'}">${mfcLink(target,esc(label))}</li>`;
-  return `<section id="mfc-attention" class="card mfc-attention" aria-labelledby="mfc-attention-heading"><h2 id="mfc-attention-heading">Needs attention</h2><ul class="mfc-attention-primary">${alerts.slice(0,3).map(render).join('')}</ul>${alerts.length>3?mfcSection('mfc-more-attention','More items',`<ul>${alerts.slice(3).map(render).join('')}</ul>`):''}</section>`;
+  return `<section class="mfc-attention" aria-label="Needs attention">${mfcSection('mfc-attention',`Needs attention · ${alerts.length}`,`<ul>${alerts.map(render).join('')}</ul>`)}</section>`;
 }
 function mfcCapture(page,month){
   if(monthlyDetailsState.month!==month){monthlyDetailsState.month=month;monthlyDetailsState.open.clear();return null}
