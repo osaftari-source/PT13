@@ -681,3 +681,40 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   text-align:right;
   font-variant-numeric:tabular-nums;
 }
+
+
+/* Monthly overview only. */
+#mfc-centre .mfc-grid{gap:8px}
+#mfc-centre .mfc-card{padding:10px 12px;gap:3px}
+#mfc-centre .mfc-card h3{font-size:1rem;line-height:1.25}
+#mfc-centre .mfc-value{font-size:clamp(1.15rem,4.8vw,1.75rem);line-height:1.08}
+#mfc-centre .mfc-basis,#mfc-centre .mfc-line,#mfc-centre .mfc-card-status{line-height:1.25}
+#mfc-centre .mfc-line{font-size:.93rem}
+#mfc-centre .mfc-card .mfc-link{min-height:44px;padding:3px 8px}
+#mfc-centre .mfc-progress{margin:2px 0;height:5px}
+.mfc-cash-summary,.mfc-budget-summary{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.mfc-cash-summary>div:first-child,.mfc-budget-summary>div:first-child{min-width:0}
+.mfc-ring{display:grid;place-items:center;flex:none;width:80px;height:80px;max-width:40%;position:relative;color:var(--accent)}
+.mfc-ring-over{color:var(--warn)}
+.mfc-ring svg{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke-width:5}
+.mfc-ring-track{stroke:var(--surface-2)}
+.mfc-ring-value{stroke:currentColor}
+.mfc-ring-label{display:grid;gap:1px;text-align:center;min-width:0;max-width:100%;overflow-wrap:anywhere;color:var(--ink-2);line-height:1.1;font-size:.8rem}
+.mfc-ring-label strong{font-size:.98rem;font-variant-numeric:tabular-nums}
+.mfc-ring .mfc-ring-label{position:relative;max-width:85%}
+.mfc-budget-percent{min-width:0;overflow-wrap:anywhere}
+.mfc-allowance-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));gap:6px}
+.mfc-allowance-tile{background:var(--surface-2);border-radius:7px;min-width:0;display:grid;gap:1px;padding:5px 7px;overflow-wrap:anywhere}
+.mfc-allowance-tile span{font-size:.87rem;color:var(--ink-2)}
+.mfc-allowance-tile strong{font-variant-numeric:tabular-nums}
+.mfc-attention>#mfc-attention>summary{display:flex;align-items:center;gap:6px}
+@media (min-width:400px) and (max-width:559px){
+  #mfc-centre .mfc-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #mfc-centre [data-mfc-card="cash"],#mfc-centre [data-mfc-card="allowance"]{grid-column:1/-1}
+}
+@media (max-width:359px){
+  .mfc-allowance-tiles{grid-template-columns:minmax(0,1fr)}
+}
+@media (min-width:360px) and (max-width:559px){
+  .mfc-allowance-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
