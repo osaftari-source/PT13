@@ -105,7 +105,15 @@
 .txn-split-meta{display:flex;flex-wrap:wrap;column-gap:12px;row-gap:4px}
 .monthly-overview-grid{display:grid;gap:14px}
 .monthly-composition-only{grid-template-columns:1fr}
-.composition-visual-only{display:block}
+/* Cost centre composition: one ranked bar per centre, replacing the doughnut. */
+.composition-bars{display:grid;gap:10px}
+.composition-bar-row{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"head head" "bar share";column-gap:10px;row-gap:4px;align-items:center}
+.composition-bar-head{grid-area:head;display:flex;justify-content:space-between;align-items:baseline;gap:10px;min-width:0}
+.composition-bar-head span{min-width:0;overflow-wrap:anywhere}
+.composition-bar-head strong{font-variant-numeric:tabular-nums;white-space:nowrap}
+.composition-bar-track{grid-area:bar;margin:0}
+.composition-bar-masked{grid-template-areas:"head share"}
+.composition-bar-share{grid-area:share;font-variant-numeric:tabular-nums;color:var(--ink-3);font-size:.8125rem;white-space:nowrap}
 .expense-breakdown-card{display:block;gap:0}
 .expense-item{min-width:0}
 .monthly-detail-grid{display:grid;gap:14px}
@@ -635,6 +643,8 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .about-portos .kv>span,.about-portos .kv>strong{min-width:0;overflow-wrap:anywhere}
 
 .mfc-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+/* The lead card stands alone above the detail sections. */
+.mfc-grid-lead{grid-template-columns:minmax(0,1fr)}
 .mfc-card{min-width:0;display:flex;flex-direction:column;align-items:stretch;gap:8px}
 .mfc-card h3,.mfc-attention h2,.mfc-detail-body>h3{margin:0}
 .mfc-card p{margin:0}

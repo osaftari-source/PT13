@@ -1,6 +1,6 @@
 'use strict';
-/* PortOS OS v13.0.6.9 — Monthly Financial Command Centre. */
-const APP_VERSION='OS v13.0.6.9';
+/* PortOS OS v13.0.7.0 — Monthly Financial Command Centre. */
+const APP_VERSION='OS v13.0.7.0';
 const K={endpoint:'pt13_endpoint',token:'pt13_token',cache:'pt13_cache',pin:'pt13_pin_hash',salt:'pt13_pin_salt',mask:'pt13_values_masked',unlocked:'pt13_unlocked_until',away:'pt13_away_at',theme:'pt13_theme'};
 const SESSION_MS=5*60*1000, AWAY_MS=60*1000;
 const PAGES=[['dashboard','dashboard','Dashboard'],['monthly','monthly','Monthly'],['portfolio','portfolio','Portfolio'],['settings','settings','Settings']];
@@ -1186,6 +1186,21 @@ function mfcGauge(percent){
   const arc=Math.min(100,Math.max(0,percent)).toFixed(2);
   return `<div class="mfc-ring${percent>100?' mfc-ring-over':''}"><svg viewBox="0 0 80 80" aria-hidden="true" focusable="false"><circle class="mfc-ring-track" cx="40" cy="40" r="34"/><circle class="mfc-ring-value" cx="40" cy="40" r="34" pathLength="100" stroke-dasharray="${arc} 100" transform="rotate(-90 40 40)"/></svg><div class="mfc-ring-label"><strong>${mfcPercent(percent)}</strong><span>THP used</span></div></div>`;
 }
+function compositionBarsHtml(exp){
+  const source=(exp.costCentreList&&exp.costCentreList.length)
+    ?exp.costCentreList.map(x=>({label:x.label,amount:x.amount,share:x.share}))
+    :exp.list.map(x=>({label:displayCat(x.category),amount:x.amount,share:x.share}));
+  if(!source.length)return '<div class="card composition-card"><p>No spending recorded for this month.</p></div>';
+  const rows=source.slice().sort((a,b)=>b.amount-a.amount);
+  const peak=rows.reduce((m,x)=>Math.max(m,x.amount),0);
+  const bar=x=>{
+    const head=`<div class="composition-bar-head"><span>${esc(x.label)}</span><strong>${compact(x.amount)}</strong></div>`;
+    if(S.masked)return `<div class="composition-bar-row composition-bar-masked">${head}<span class="composition-bar-share">••••</span></div>`;
+    const width=peak>0?(x.amount/peak*100):0;
+    return `<div class="composition-bar-row">${head}<div class="bar-track composition-bar-track" role="img" aria-label="${esc(x.label)}: ${x.share.toFixed(1)} percent of recorded spending"><div class="bar-fill" style="width:${width.toFixed(1)}%"></div></div><span class="composition-bar-share">${x.share.toFixed(1)}%</span></div>`;
+  };
+  return `<div class="card composition-card"><p class="mfc-basis">Share of recorded spending · bar length is relative to the largest cost centre</p><div class="composition-bars">${rows.map(bar).join('')}</div></div>`;
+}
 function mfcTile(label,value){return `<div class="mfc-allowance-tile"><span>${label}</span><strong>${mfcMoney(value)}</strong></div>`}
 function mfcState(text,tone=''){return S.masked?'<p class="mfc-card-status">Status hidden</p>':`<p class="mfc-card-status ${tone}">${text}</p>`}
 function mfcLine(label,value){return `<div class="mfc-line"><span>${label}</span><strong>${value}</strong></div>`}
@@ -1236,7 +1251,10 @@ function mfcOverview(month,status,f,budget,rate){
   const netValue=past?f.actualNet:f.net;
   const netTone=!S.masked&&Number.isFinite(netValue)?netValue<0?' neg':netValue>0?' pos':'':'';
   const net=mfcCard('forecast',past?'Actual net cash flow':'Forecast net cash flow',netBasis,`<div class="mfc-value${netTone}">${mfcMoney(netValue)}</div>${!past?mfcLine('Projection basis',projection):''}${status==='current'?mfcLine('Actual net cash flow',mfcMoney(f.actualNet)):''}${mfcLink('mfc-figures','View monthly figures')}`);
-  return `<section id="mfc-centre" aria-labelledby="mfc-heading"><h2 class="section-title" id="mfc-heading">Financial command centre</h2><div class="mfc-grid">${cash}${allowance}${investment}${net}</div></section>`;
+  return {
+    lead:`<section id="mfc-centre" aria-labelledby="mfc-heading"><h2 class="section-title" id="mfc-heading">Financial command centre</h2><div class="mfc-grid mfc-grid-lead">${allowance}</div></section>`,
+    more:`<div class="mfc-grid">${cash}${investment}${net}</div>`
+  };
 }
 function mfcAttention(month,status,f,budget,rate){
   if(status!=='current'||S.masked)return '';
@@ -1266,16 +1284,9 @@ function mfcCapture(page,month){
   return window.scrollY;
 }
 function mfcBindMonthly(page,exp,scrollY){
-  const composition=$('mfc-composition');
-  const ensureChart=()=>{
-    if(!composition?.open)return;
-    if(S.charts.spending){S.charts.spending.resize();return}
-    drawSpending(exp);
-  };
   for(const d of page.querySelectorAll('details[data-mfc-section]'))d.addEventListener('toggle',()=>{
     if(!d.isConnected)return;
     monthlyDetailsState.open.set(d.id,d.open);
-    if(d===composition)ensureChart();
   });
   const expense=$('mfc-expense');
   if(expense)Array.from(expense.querySelectorAll('details')).forEach((d,i)=>{
@@ -1289,20 +1300,20 @@ function mfcBindMonthly(page,exp,scrollY){
     destination.querySelector(':scope > summary')?.focus({preventScroll:true});
     destination.scrollIntoView({block:'start',behavior:'instant'});
   };
-  ensureChart();
   if(scrollY!==null&&window.scrollY!==scrollY)window.scrollTo({left:0,top:scrollY,behavior:'instant'});
 }
 function renderMonthly(){
   const page=$('page'),month=S.month,f=monthlyForecast(month),tx=transactions(month),exp=expenseComposition(month),budget=budgetFrameworkData(month),liquid=monthlyLiquidBalances(month),status=selectedMonthStatus(month),futureReport=reportMonthIsFuture(month);
   const scrollY=mfcCapture(page,month),showSpendingRate=month>='2026-12',rate=spendingRateData(exp,month);
-  if(S.charts.spending){try{S.charts.spending.destroy()}catch{}delete S.charts.spending}
   const figures=`<h3>Actual and forecast</h3><div class="grid grid-4 mobile-kpi-grid">${metric('Income',compact(f.actualIncome),`Forecast: ${compact(f.income)}`,f.actualIncome>=0?'pos':'')}${metric('Expenses',compact(f.actualExpense),`Forecast: ${compact(f.expense)}`)}${metric('Invested',compact(f.actualInvest),`Forecast: ${compact(f.invest)}`,'blue')}${metric('Net cash flow',compact(f.actualNet),`Forecast: ${compact(f.net)}`,f.actualNet>=0?'pos':'neg')}</div><h3>Budget framework</h3><div class="budget-framework-card">${budgetKpiHtml(budget)}</div>`;
   const reconciliation=`<div class="grid grid-2 mobile-kpi-grid">${Object.entries(liquid).map(([id,v])=>`<div class="card balance-card"><div class="card-head"><div><h3>${esc(displayAcc(id))}</h3><p>${v.confirmed?'Confirmed for selected month':`Calculated from ${monthLabel(v.anchor)}`}</p></div></div><div class="metric-value">${compact(v.amount)}</div><div class="inline-actions"><button class="small-btn primary" data-balance="${esc(id)}">Update balance</button></div></div>`).join('')}</div>`;
-  const chart='<div class="card composition-card composition-visual-only"><div class="chart-wrap chart-small"><canvas id="spendingChart"></canvas></div></div>';
+  const chart=compositionBarsHtml(exp);
+  const overview=mfcOverview(month,status,f,budget,rate);
   const sinking=sinkingSummaryLineHtml(month);
   page.innerHTML=`<div class="page-header page-context"><div><p>${isCurrentMonth(month)?'In progress · actual activity plus remaining plan':'Monthly reporting view'}</p>${futureReport?'<p class="report-unavailable-note">Monthly reports are available only for the current month and completed months.</p>':''}</div><button class="small-btn primary" id="generateReport" ${futureReport?'disabled aria-disabled="true"':''}>Monthly report</button></div>
-  ${mfcOverview(month,status,f,budget,rate)}${mfcAttention(month,status,f,budget,rate)}
-  ${mfcSection('mfc-figures','Detailed monthly figures',figures,window.matchMedia('(min-width:720px)').matches)}
+  ${overview.lead}${mfcAttention(month,status,f,budget,rate)}
+  ${mfcSection('mfc-figures','Detailed monthly figures',figures,true)}
+  ${mfcSection('mfc-summary','Cash outflow, investment and forecast',overview.more)}
   <section id="mfc-transactions" aria-labelledby="mfc-transactions-heading"><h2 class="section-title operational-title" id="mfc-transactions-heading">Recent transactions <span>Review · edit · delete</span></h2>${recentTransactionsHtml()}</section>
   ${mfcSection('mfc-cash','Cash reconciliation',reconciliation)}
   <section class="mfc-analysis" aria-labelledby="mfc-analysis-heading"><h2 class="section-title" id="mfc-analysis-heading">Detailed financial analysis</h2>
@@ -1412,7 +1423,6 @@ function drawForecast(){
 }
 function configureAdaptiveDetails(){const mobile=window.matchMedia('(max-width:719px)').matches;qa('.adaptive-details').forEach(d=>{d.open=!mobile})}
 
-function drawSpending(exp){if(!window.Chart||!$('spendingChart'))return;let source=(exp.costCentreList&&exp.costCentreList.length?exp.costCentreList.map(x=>({label:x.label,amount:x.amount,share:x.share})):exp.list.map(x=>({label:displayCat(x.category),amount:x.amount,share:x.share})));let small=source.filter(x=>x.share<3),large=source.filter(x=>x.share>=3);if(small.length)large.push({label:'Other',amount:small.reduce((s,x)=>s+x.amount,0),share:small.reduce((s,x)=>s+x.share,0)});const sliceLabels={id:'sliceLabels',afterDatasetsDraw(chart){if(S.masked)return;const meta=chart.getDatasetMeta(0),total=large.reduce((s,x)=>s+x.amount,0),ctx=chart.ctx;ctx.save();ctx.fillStyle=cssToken('--accent-ink');ctx.font='500 12px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';meta.data.forEach((arc,i)=>{const share=total?large[i].amount/total*100:0;if(share<4)return;const p=arc.tooltipPosition();ctx.fillText(`${share.toFixed(0)}%`,p.x,p.y)});ctx.restore()}};S.charts.spending=new Chart($('spendingChart'),{type:'doughnut',data:{labels:large.map(x=>x.label),datasets:[{data:large.map(x=>x.amount),backgroundColor:[cssToken('--accent'),cssToken('--ink-3'),cssToken('--accent-soft'),'color-mix(in srgb, var(--accent) 60%, var(--surface))','color-mix(in srgb, var(--ink-3) 60%, transparent)','color-mix(in srgb, var(--accent) 35%, var(--surface))','color-mix(in srgb, var(--ink-3) 35%, transparent)','color-mix(in srgb, var(--accent) 20%, var(--surface))']}]},plugins:[sliceLabels],options:{responsive:true,maintainAspectRatio:false,animation:false,cutout:'57%',plugins:{legend:{position:'bottom',labels:{boxWidth:12,usePointStyle:true}},tooltip:{callbacks:{label:c=>S.masked?`${c.label}: •••%`:`${c.label}: ${(large[c.dataIndex].share).toFixed(1)}%`}}}}})}
 
 
 function destroyCharts(){Object.values(S.charts).forEach(c=>{try{c.destroy()}catch{}});S.charts={}}
