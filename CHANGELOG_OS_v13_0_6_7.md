@@ -6,4 +6,4 @@ Hide values replaces sensitive Monthly comparisons and charts with neutral label
 
 Local synthetic testing cannot establish physical Samsung Internet behavior or production update delivery. Independent review, owner staging acceptance and final approval remain separate gates.
 
-For rollback, restore the reviewed tree at 2f2cc7647028182c14697b4a71b81952236d4a05 under a fresh release version and cache identity. Align worker registration, CORE assets and HTML references before review. Never reuse a previous cache name.
+For rollback, restore the reviewed tree at 2f2cc7647028182c14697b4a71b81952236d4a05 under a fresh release version and cache identity. Align CORE assets and HTML references before review. The protected registration URL retains its legacy query with updateViaCache disabled. Never reuse a previous cache name.

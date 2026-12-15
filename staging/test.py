@@ -11,6 +11,7 @@ from playwright.sync_api import sync_playwright
 root = Path('staging/dist')
 baseline = '4ae3f2b9e07f6d453609ea27349391c6e0b29f85'
 files = subprocess.check_output(['git','ls-tree','-r','--name-only',baseline]).decode().splitlines()
+assert not subprocess.check_output(['git','status','--porcelain','-uall'])
 approved = '2f2cc7647028182c14697b4a71b81952236d4a05'
 for path in files:
     assert subprocess.check_output(['git','show',approved+':'+path]) == subprocess.check_output(['git','show',baseline+':'+path]), path
@@ -314,6 +315,14 @@ def monthly_suite(browser):
     for width in [360,412,1440]:
         p.set_viewport_size({'width':width,'height':915})
         assert ev("""[...document.querySelectorAll('#mfc-centre button')].every(b=>b.offsetWidth>=44&&b.offsetHeight>=44)""")
+        if width in (360,412):
+            sizes=ev("""['html','.mfc-card','.mfc-line','.mfc-hero .mfc-value','.mfc-line .mfc-value',
+                '.mfc-total .mfc-value','.mfc-tiles strong','.mfc-ring strong'].map(
+                  s=>parseFloat(getComputedStyle(document.querySelector(s)).fontSize))""")
+            print('Monthly computed CSS px',width,sizes)
+            assert all(12<=v<=13 for v in sizes[1:3])
+            assert all(22<=v<=28 for v in sizes[3:6])
+            assert all(18<=v<=22 for v in sizes[6:])
         assert ev("matchMedia('(prefers-reduced-motion: reduce)').matches")
         ev("""document.documentElement.style.fontSize='200%';
               document.querySelectorAll('.mfc-value').forEach(e=>e.textContent='Rp 123.456.789.123.456')""")
@@ -335,6 +344,10 @@ def monthly_suite(browser):
         html=p.locator('#mfc-'+section).inner_html()
         assert all(x not in html for x in ['--fill','width:','aria-valuenow','<canvas','%','Completed',
             'within plan','over plan','class="pos"','class="neg"','deficit','Over limit','690.000']),section
+    for expected in [False,True]:
+        p.click('#mfc-composition > summary')
+        assert ev("$('mfc-composition').open")==expected
+        assert ev("!S.charts.spending && !$('spendingChart')")
     ev('S.masked=false;renderMonthly()')
     assert ev("!!S.charts.spending && !$('generateReport').disabled")
     p.select_option('#txnType','expense')
