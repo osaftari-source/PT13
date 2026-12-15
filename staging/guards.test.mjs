@@ -1,0 +1,26 @@
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {checkStorage, localChart} from './guards.mjs'
+
+const html = readFileSync('index.html','utf8')
+const chart = readFileSync('staging/dist/chart.js')
+const app = readFileSync('staging/dist/app.js','utf8')
+assert.ok(app.startsWith("'use strict';\n"))
+assert.equal(app.match(/'use strict';/g).length, 1)
+checkStorage(app)
+for (const extra of [
+  'localStorage[key]', "localStorage['clear']()", "window['localStorage'].clear()",
+  'localStorage.getItem(K.other)', 'localStorage.getItem(K.cache + key)',
+  'localStorage.removeItem(k)', 'localStorage.clear()', 'const db = indexedDB',
+  'sessionStorage[key]', "window['indexedDB'].open(name)", 'caches.open(name)',
+  "self['caches'].delete(name)", 'CacheStorage.prototype.keys.call(store)'
+]) assert.throws(() => checkStorage(app+'\n'+extra), /storage access/)
+
+assert.ok(localChart(html, '4.4.1', chart).includes('src="chart.js"'))
+for (const args of [
+  [html.replace('/4.4.1/', '/4.5.0/'), '4.4.1', chart],
+  [html.replace('chart.umd.js"', 'chart.umd.js" integrity="changed"'), '4.4.1', chart],
+  [html, '4.5.0', chart],
+  [html, '4.4.1', chart.subarray(1)]
+]) assert.throws(() => localChart(...args), /Chart.js/)
+console.log('Execution mode, 13 storage and 4 Chart.js negative cases passed')

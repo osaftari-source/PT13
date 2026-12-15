@@ -1,6 +1,7 @@
 import {execFileSync} from 'node:child_process'
 import {createHash} from 'node:crypto'
 import {readFileSync,writeFileSync,cpSync,mkdirSync,readdirSync,lstatSync} from 'node:fs'
+import {checkStorage, localChart} from './guards.mjs'
 import {synthetic} from './fixture.mjs'
 
 const git=(...args)=>execFileSync('git',args,{encoding:'utf8'}).trim()
@@ -72,12 +73,23 @@ window.addEventListener('load',async()=>{
 })`)
 js=js.replaceAll('&&isUnlocked()','').replaceAll('Google Sheets','staging storage')
   .replaceAll('Private authenticated sync','Local simulation').replaceAll('Private data synced','Synthetic data refreshed')
-if(/fetch\s*\(|apiUrl|sessionStorage|pt13_|localStorage\.(?![a-zA-Z]+\(K\.|removeItem\(k\))|script\.google|type="password"|isUnlocked/.test(js))
-  throw Error('Unexpected connection or storage path')
-js="'use strict';if(!['127.0.0.1','localhost'].includes(location.hostname)&&!location.hostname.endsWith('.portos-staging.pages.dev'))throw Error('Invalid staging host');\n"+js
+if(/fetch\s*\(|apiUrl|pt13_|script\.google|type="password"|isUnlocked/.test(js))
+  throw Error('Unexpected connection path')
+checkStorage(js)
+// Keep the original classic-script directive in place. Stop before any
+// application initialization, even if the host is a deceptive suffix match.
+const directive = "'use strict';\n"
+if (!js.startsWith(directive)) throw Error('Review application execution mode')
+js = directive + `
+if (!['localhost','127.0.0.1','portos-staging.pages.dev'].includes(location.hostname) &&
+    !location.hostname.endsWith('.portos-staging.pages.dev'))
+  throw Error('Invalid staging host')
+` + js.slice(directive.length)
+const chart = readFileSync('staging/node_modules/chart.js/dist/chart.umd.js')
+const chartVersion = JSON.parse(read('staging/node_modules/chart.js/package.json')).version
 const csp="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'"
-const html=read('index.html').replace('<head>',`<head><meta http-equiv="Content-Security-Policy" content="${csp}">`)
-  .replace(/https:[^"]+chart.umd.js/,'chart.js').replaceAll('PortOS','PortOS Staging')
+const html=localChart(read('index.html'), chartVersion, chart).replace('<head>',`<head><meta http-equiv="Content-Security-Policy" content="${csp}">`)
+  .replaceAll('PortOS','PortOS Staging')
   .replace('<body>',`<body><aside id="stage">STAGING · <span id="stageStatus">Synthetic data unavailable</span>
   · ${version} · ${branch} · <code title="${sha}">${sha.slice(0,12)}</code>
   <button id="resetStage">Reset Test Data</button></aside>`)
@@ -111,7 +123,7 @@ write('_headers',`/*
 write('manifest.json',JSON.stringify({...JSON.parse(read('manifest.json')),id:'portos-staging',
   name:'PortOS Staging',short_name:'Staging',description:'Synthetic PortOS preview'}))
 for(const {src} of JSON.parse(read('manifest.json')).icons)cpSync(src,out+src)
-cpSync('staging/node_modules/chart.js/dist/chart.umd.js',out+'chart.js')
+write('chart.js',chart)
 cpSync('staging/node_modules/chart.js/LICENSE.md',out+'Chart-LICENSE.md')
 write('service-worker.js',`
 const prefix='portos-stage:v1:'

@@ -22,12 +22,62 @@ for branch,sha in [('',head),('infra/portos-staging',''),('main',head),('fork/to
         assert run.returncode==0,run.stderr
     else:
         assert b'Unverified staging source' in run.stderr
+subprocess.run(['node','staging/guards.test.mjs'],check=True)
 for file in [*root.rglob('*'),*Path('staging').glob('*.*')]:
     if file.is_file() and file.suffix!='.png' and file.name!='test.py':
         source=file.read_text()
         assert not any(marker in source for marker in ['script.google.com','docs.google.com',
             'BEGIN PRIVATE KEY','AIza','ghp_','github_pat_','AKIA','pt13_token']),file
 headers = (root/'_headers').read_text().splitlines()[1:]
+
+
+def test_hosts(browser):
+    # Fulfill every request from disk, including requests on lookalike origins.
+    # Worker registration is tested separately on the real loopback server.
+    from urllib.parse import urlsplit
+    import mimetypes
+
+    allowed = ['portos-staging.pages.dev', '257b9b5f.portos-staging.pages.dev',
+               'infra-portos-staging.portos-staging.pages.dev', 'localhost', '127.0.0.1']
+    denied = ['pages.dev', 'other.pages.dev', 'evilportos-staging.pages.dev',
+              'portos-staging.pages.dev.example.org', 'localhost.example.org',
+              '127.0.0.2', 'osaftari-source.github.io']
+    for host in allowed + denied:
+        ctx = browser.new_context(service_workers='block')
+        errors, unexpected = [], []
+
+        def serve(route):
+            url = urlsplit(route.request.url)
+            path = url.path[1:] or 'index.html'
+            if url.hostname != host or path not in {
+                'index.html', 'styles.css', 'app.js', 'chart.js', 'manifest.json',
+                'icons/icon-192.png', 'icons/icon-512.png'
+            }:
+                unexpected.append(route.request.url)
+                return route.abort()
+            route.fulfill(body=(root/path).read_bytes(),
+                          content_type=mimetypes.guess_type(path)[0],
+                          headers=dict(line.strip().split(': ',1) for line in headers))
+
+        ctx.route('**/*', serve)
+        page = ctx.new_page()
+        page.on('pageerror', lambda err: errors.append(str(err)))
+        page.add_init_script("""window.reads=[]
+            const get=Storage.prototype.getItem
+            Storage.prototype.getItem=function(k){reads.push(k);return get.call(this,k)}""")
+        page.goto('https://'+host+'/')
+        if host in allowed:
+            page.wait_for_function("document.querySelector('#stageStatus').textContent==='Synthetic data'",
+                                   timeout=4000)
+            assert page.locator('#app').is_visible() and not errors, (host,errors)
+            assert page.evaluate("Chart.version==='4.4.1' && S.data.privateData && S.page==='dashboard'")
+        else:
+            assert errors == ['Invalid staging host'], (host,errors)
+            assert not page.locator('#app').is_visible()
+            assert page.evaluate('reads.length===0 && localStorage.length===0')
+        assert not unexpected, unexpected
+        print('initialized' if host in allowed else 'blocked',host)
+        ctx.close()
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -48,6 +98,7 @@ threading.Thread(target=server.serve_forever,daemon=True).start()
 origin = 'http://127.0.0.1:'+str(server.server_port)
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox'])
+    test_hosts(browser)
     context = browser.new_context(viewport={'width':412,'height':915})
     requests,errors = set(),[]
     context.on('request',lambda r: requests.add(r.url))
