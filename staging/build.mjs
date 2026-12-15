@@ -1,7 +1,7 @@
 import {execFileSync} from 'node:child_process'
 import {createHash} from 'node:crypto'
 import {readFileSync,writeFileSync,cpSync,mkdirSync,readdirSync,lstatSync} from 'node:fs'
-import {checkStorage, localChart} from './guards.mjs'
+import {bindActivityCancel, checkUI, checkStorage, localChart} from './guards.mjs'
 import {synthetic} from './fixture.mjs'
 
 const git=(...args)=>execFileSync('git',args,{encoding:'utf8'}).trim()
@@ -75,6 +75,7 @@ js=js.replaceAll('&&isUnlocked()','').replaceAll('Google Sheets','staging storag
   .replaceAll('Private authenticated sync','Local simulation').replaceAll('Private data synced','Synthetic data refreshed')
 if(/fetch\s*\(|apiUrl|pt13_|script\.google|type="password"|isUnlocked/.test(js))
   throw Error('Unexpected connection path')
+js = bindActivityCancel(js)
 checkStorage(js)
 // Keep the original classic-script directive in place. Stop before any
 // application initialization, even if the host is a deceptive suffix match.
@@ -95,6 +96,7 @@ const html=localChart(read('index.html'), chartVersion, chart).replace('<head>',
   .replace('<body>',`<body><aside id="stage">STAGING · <span id="stageStatus">Synthetic data unavailable</span>
   · ${version} · ${branch} · <code title="${sha}">${sha.slice(0,12)}</code>
   <button id="resetStage">Reset Test Data</button></aside>`)
+for (const source of [js, html, chart.toString()]) checkUI(source)
 const css=read('styles.css')+`
 #stage{position:fixed;inset:0 0 auto;background:#53216e;color:white;text-align:center;font:600 12px/20px system-ui;z-index:2147483647;padding:4px}
 #stage button{color:#331344;background:white;border-radius:5px;padding:2px 8px;font:inherit}

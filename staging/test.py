@@ -1,4 +1,5 @@
 """Run from PT13 root after build. Only loopback output is served."""
+import hashlib
 import os
 import subprocess
 import threading
@@ -11,6 +12,7 @@ baseline = '4ae3f2b9e07f6d453609ea27349391c6e0b29f85'
 files = subprocess.check_output(['git','ls-tree','-r','--name-only',baseline]).decode().splitlines()
 for path in files:
     assert Path(path).read_bytes() == subprocess.check_output(['git','show',baseline+':'+path]), path
+assert len(files)==75
 print('Baseline files identical',len(files))
 head = subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip()
 for branch,sha in [('',head),('infra/portos-staging',''),('main',head),('fork/topic',head),
@@ -28,7 +30,118 @@ for file in [*root.rglob('*'),*Path('staging').glob('*.*')]:
         source=file.read_text()
         assert not any(marker in source for marker in ['script.google.com','docs.google.com',
             'BEGIN PRIVATE KEY','AIza','ghp_','github_pat_','AKIA','pt13_token']),file
+assert hashlib.sha256((root/'_headers').read_bytes()).hexdigest() == (
+    'c5e7e0524ae96d56d85e307117be9d8eebd3bee908540b18f168966e3a3b32b0')
 headers = (root/'_headers').read_text().splitlines()[1:]
+
+
+violations = []
+console_log = []
+
+
+def monitor(context):
+    # Persist across navigations, including reset and failure injection.
+    def capture(message):
+        console_log.append((message.type, message.location, message.text))
+        if any(s in message.text.lower() for s in (
+                'content security policy', 'content-security-policy', 'csp-event',
+                'violates the following', 'inline-dom')):
+            violations.append(console_log[-1])
+
+    context.on('console', capture)
+    context.add_init_script("""(() => {
+      document.addEventListener('securitypolicyviolation', e => console.error('CSP-EVENT',
+        JSON.stringify([location.origin,e.sourceFile,e.blockedURI,e.effectiveDirective,e.lineNumber])))
+      function inspect(el) {
+        for (const a of el.attributes)
+          if (/^on/i.test(a.name) || /^javascript:/i.test(a.value.replace(/\\s/g,'')))
+            console.error('INLINE-DOM',location.origin,el.tagName,a.name)
+      }
+      new MutationObserver(records => {
+        for(const r of records) {
+          if(r.type==='attributes') inspect(r.target)
+          for(const el of r.addedNodes) if(el.nodeType===1){
+            inspect(el)
+            el.querySelectorAll('*').forEach(inspect)
+          }
+        }
+      }).observe(document,{subtree:true,childList:true,attributes:true})
+    })()""")
+
+
+def test_visible(browser, width):
+    ctx = browser.new_context(viewport={'width':width,'height':915})
+    monitor(ctx)
+    requests, errors, dialogs = [], [], []
+    ctx.on('request',lambda r: requests.append(r.url))
+    ctx.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
+    page = ctx.new_page()
+    page.set_default_timeout(4500)
+    page.on('pageerror',lambda error: errors.append(str(error)))
+    page.on('dialog',lambda d:(dialogs.append(d.message),d.accept()))
+    response = page.goto(origin+'/')
+    policy = response.headers['content-security-policy']
+    assert policy == page.locator('meta[http-equiv="Content-Security-Policy"]').get_attribute('content') + "; frame-ancestors 'none'"
+    page.wait_for_selector('#app:visible')
+    # Count even redundant clears of an already empty modal, without
+    # invoking the handler or changing its behavior.
+    page.evaluate("""() => {
+      const host=document.querySelector('#modalHost')
+      const desc=Object.getOwnPropertyDescriptor(Element.prototype,'innerHTML')
+      window.writes=[]
+      Object.defineProperty(host,'innerHTML',{get:desc.get,set(value){
+        writes.push(value ? 'open' : 'clear')
+        desc.set.call(this,value)
+      }})
+    }""")
+    record = page.locator('#desktopRecord' if width==1440 else '#fab')
+    nav = '#sidebar' if width==1440 else '#mobileNav'
+    modal = page.locator('#modalHost .modal')
+    original = page.evaluate('S.data.transactions')
+    for method in ['click','Enter','Space']:
+        for target in ('monthly','settings','dashboard'):
+            page.click(f'{nav} [data-page="{target}"]')
+            assert page.evaluate('S.page') == target
+        page.evaluate('writes.length=0')
+        record.click()
+        assert modal.count()==1 and modal.locator('h2').inner_text()=='Record activity'
+        cancel = modal.get_by_role('button',name='Cancel')
+        if method=='click':
+            cancel.click()
+        else:
+            cancel.press(method)
+        assert modal.count()==0 and page.evaluate('writes')==['open','clear']
+        assert page.evaluate('S.data.transactions')==original
+    record.click()
+    modal.locator('[data-act=expense]').click()
+    modal.locator('#cancelModal').click()
+    assert modal.count()==0 and page.evaluate('S.data.transactions')==original
+    record.click()
+    modal.locator('[data-act=expense]').click()
+    form = modal.locator('#activityForm')
+    form.locator('[name=category_id]').select_option('food')
+    form.locator('[name=amount]').fill('71231')
+    form.locator('[name=note]').fill('Synthetic CSP check')
+    form.get_by_role('button',name='Save').click()
+    created = page.evaluate('S.data.transactions')
+    assert len(created)==len(original)+1 and created[-1]['amount']==71231
+    tid = created[-1]['transaction_id']
+    page.click(f'[data-edit="{tid}"]:visible')
+    form.locator('[name=amount]').fill('71232')
+    form.get_by_role('button',name='Save').click()
+    assert page.evaluate('S.data.transactions.length')==len(created)
+    assert page.evaluate('S.data.transactions.at(-1).amount')==71232
+    page.click(f'[data-delete="{tid}"]:visible')
+    assert dialogs==['Delete this transaction?'] and page.evaluate('S.data.transactions')==original
+    with page.expect_navigation():
+        page.click('#resetStage')
+    page.wait_for_selector('#app:visible')
+    assert page.evaluate('S.data.transactions')==original
+    assert not errors and not violations, (errors,violations)
+    assert all(url.startswith(origin+'/') for url in requests),requests
+    print(width,'click, Enter, Space each 1 open / 1 clear; transaction counts',
+          len(original),len(created),len(created),len(original),'local requests',len(requests))
+    ctx.close()
 
 
 def test_hosts(browser):
@@ -47,6 +160,7 @@ def test_hosts(browser):
               'portos-staging.pages.dev.', '[::1]']
     for host in allowed + denied:
         ctx = browser.new_context(service_workers='block')
+        monitor(ctx)
         errors, unexpected = [], []
 
         def serve(route):
@@ -103,7 +217,10 @@ origin = 'http://127.0.0.1:'+str(server.server_port)
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox'])
     test_hosts(browser)
+    for width in (360,412,1440):
+        test_visible(browser,width)
     context = browser.new_context(viewport={'width':412,'height':915})
+    monitor(context)
     requests,errors = set(),[]
     context.on('request',lambda r: requests.add(r.url))
     context.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else r.abort())
@@ -219,5 +336,8 @@ with sync_playwright() as pw:
     assert not p.locator('#app').is_visible() and 'unavailable' in p.inner_text('#stage')
     print('requests',sorted(requests))
     assert all(url.startswith(origin+'/') for url in requests)
+    context.close()
+    print('Console records',len(console_log),'CSP/inline violations',violations)
+    assert not violations
     browser.close()
 server.shutdown()
