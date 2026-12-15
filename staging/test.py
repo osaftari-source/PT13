@@ -126,6 +126,7 @@ def test_visible(browser, width):
     created = page.evaluate('S.data.transactions')
     assert len(created)==len(original)+1 and created[-1]['amount']==71231
     tid = created[-1]['transaction_id']
+    page.click(f'{nav} [data-page="monthly"]')
     page.click(f'[data-edit="{tid}"]:visible')
     form.locator('[name=amount]').fill('71232')
     form.get_by_role('button',name='Save').click()
