@@ -1,6 +1,6 @@
 'use strict';
-/* PortOS OS v13.0.8.0 — Monthly Financial Command Centre. */
-const APP_VERSION='OS v13.0.8.0';
+/* PortOS OS v13.0.8.1 — Monthly Financial Command Centre. */
+const APP_VERSION='OS v13.0.8.1';
 const K={endpoint:'pt13_endpoint',token:'pt13_token',cache:'pt13_cache',pin:'pt13_pin_hash',salt:'pt13_pin_salt',mask:'pt13_values_masked',unlocked:'pt13_unlocked_until',away:'pt13_away_at',theme:'pt13_theme'};
 const SESSION_MS=5*60*1000, AWAY_MS=60*1000;
 const PAGES=[['dashboard','dashboard','Dashboard'],['monthly','monthly','Monthly'],['portfolio','portfolio','Portfolio'],['settings','settings','Settings']];
@@ -1226,7 +1226,7 @@ function mfcCard(id,title,subtitle,body){
 }
 function mfcOverview(month,status,f,budget,rate){
   // One lead card. Cash outflow, investment progress and forecast net were removed in
-  // 13.0.8.0: every figure they carried is already in Detailed monthly figures, and the
+  // 13.0.8.1: every figure they carried is already in Detailed monthly figures, and the
   // percentages they added moved into the Budget framework subs.
   const future=status==='future',past=status==='past';
   let allowanceBody='';
@@ -1244,26 +1244,6 @@ function mfcOverview(month,status,f,budget,rate){
   }
   const allowance=mfcCard('allowance','Controllable spending allowance',future?'Future month plan':past?'Historical spending':'Current-month spending rate',allowanceBody);
   return `<section id="mfc-centre" aria-labelledby="mfc-heading"><h2 class="section-title" id="mfc-heading">Financial command centre</h2><div class="mfc-grid mfc-grid-lead">${allowance}</div></section>`;
-}
-function mfcAttention(month,status,f,budget,rate){
-  if(status!=='current'||S.masked)return '';
-  const alerts=[],add=(rank,id,label,target)=>alerts.push({rank,id,label,target});
-  if(budget.thp>0&&budget.cashOutflow>budget.thp)add(0,'cash','Cash outflow exceeds THP','mfc-figures');
-  if(month>='2026-12'&&rate.available){
-    const byCategory=new Map();
-    for(const row of rate.rows){
-      if(row.plan<=0||row.used<85)continue;
-      const previous=byCategory.get(row.id);
-      if(!previous||row.used>previous.used)byCategory.set(row.id,row);
-    }
-    for(const row of byCategory.values())add(row.actual>row.plan?1:3,row.id,`${displayCat(row.id)}: ${row.actual>row.plan?'over plan':row.actual===row.plan?'at plan':'approaching plan'}`,'mfc-spending');
-  }
-  if(f.net<0)add(2,'forecast','Forecast net cash flow is negative','mfc-figures');
-  if(budget.comparison&&budget.investmentPlan>0&&budget.investmentActual<budget.investmentPlan)add(4,'investment','Investment target not yet met','mfc-investment');
-  if(!alerts.length)return '';
-  alerts.sort((a,b)=>a.rank-b.rank||(a.id<b.id?-1:a.id>b.id?1:0));
-  const render=({rank,label,target})=>`<li class="${rank<=3?'mfc-alert-warning':'mfc-alert-neutral'}">${mfcLink(target,esc(label))}</li>`;
-  return `<section class="mfc-attention" aria-label="Needs attention">${mfcSection('mfc-attention',`Needs attention · ${alerts.length}`,`<ul>${alerts.map(render).join('')}</ul>`)}</section>`;
 }
 function mfcCapture(page,month){
   if(monthlyDetailsState.month!==month){monthlyDetailsState.month=month;monthlyDetailsState.open.clear();return null}
@@ -1285,9 +1265,8 @@ function mfcBindMonthly(page,exp,scrollY){
   for(const b of page.querySelectorAll('[data-mfc-target]'))b.onclick=()=>{
     const destination=$(b.dataset.mfcTarget);
     if(!destination)return;
-    // A target may now be a plain <section> rather than a <details>.
-    if(destination.tagName==='DETAILS')destination.open=true;
-    (destination.querySelector(':scope > summary')||destination.querySelector(':scope > .section-title'))?.focus({preventScroll:true});
+    destination.open=true;
+    destination.querySelector(':scope > summary')?.focus({preventScroll:true});
     destination.scrollIntoView({block:'start',behavior:'instant'});
   };
   if(scrollY!==null&&window.scrollY!==scrollY)window.scrollTo({left:0,top:scrollY,behavior:'instant'});
@@ -1301,9 +1280,9 @@ function renderMonthly(){
   const overview=mfcOverview(month,status,f,budget,rate);
   const sinking=sinkingSummaryLineHtml(month);
   page.innerHTML=`<div class="page-header page-context"><div><p>${isCurrentMonth(month)?'In progress · actual activity plus remaining plan':'Monthly reporting view'}</p>${futureReport?'<p class="report-unavailable-note">Monthly reports are available only for the current month and completed months.</p>':''}</div><button class="small-btn primary" id="generateReport" ${futureReport?'disabled aria-disabled="true"':''}>Monthly report</button></div>
-  ${overview}${mfcAttention(month,status,f,budget,rate)}
-  <section id="mfc-figures" aria-labelledby="mfc-figures-heading"><h2 class="section-title" id="mfc-figures-heading" tabindex="-1">Detailed monthly figures</h2>${figures}</section>
-  <section id="mfc-cash" aria-labelledby="mfc-cash-heading"><h2 class="section-title" id="mfc-cash-heading" tabindex="-1">Cash reconciliation</h2>${reconciliation}</section>
+  ${overview}
+  <section id="mfc-figures" aria-labelledby="mfc-figures-heading"><h2 class="section-title" id="mfc-figures-heading">Detailed monthly figures</h2>${figures}</section>
+  <section id="mfc-cash" aria-labelledby="mfc-cash-heading"><h2 class="section-title" id="mfc-cash-heading">Cash reconciliation</h2>${reconciliation}</section>
   <section id="mfc-transactions" aria-labelledby="mfc-transactions-heading"><h2 class="section-title operational-title" id="mfc-transactions-heading">Recent transactions <span>Review · edit · delete</span></h2>${recentTransactionsHtml()}</section>
   <section class="mfc-analysis" aria-labelledby="mfc-analysis-heading"><h2 class="section-title" id="mfc-analysis-heading">Detailed financial analysis</h2>
   ${showSpendingRate?mfcSection('mfc-spending','Daily and weekly spending rate',spendingRateHtml(exp,rate)):''}

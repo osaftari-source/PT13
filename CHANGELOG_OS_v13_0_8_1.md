@@ -1,4 +1,4 @@
-# PortOS OS v13.0.8.0 — Monthly page, second pass
+# PortOS OS v13.0.8.1 — Monthly page, second pass
 
 Presentation only. All ten protected finance functions byte-identical to `cd4b0d0`.
 
@@ -44,6 +44,32 @@ with no plan renders "envelope allocation, not consumption" rather than
 Negative percentages use U+2212, matching every other figure since 13.0.6.9;
 `toFixed` alone would have emitted an ASCII hyphen.
 
+## Removed: "Needs attention"
+
+`mfcAttention` is gone. It became redundant in this same release: once *Detailed
+monthly figures* stopped collapsing, every condition it fired on was visible on
+the page without a tap.
+
+| Alert | Now visible in |
+|---|---|
+| Cash outflow exceeds THP | Budget framework — the OK/OVER flag |
+| Forecast net cash flow is negative | Figures grid — net cash flow, in red |
+| Investment target not yet met | Figures grid — "Invested · Forecast" |
+| *Category*: over plan | Allowance card, linking to the per-category breakdown |
+
+Two of the four were also structural rather than exceptional: "Investment target
+not yet met" fires every month until a contribution lands, and "Forecast net cash
+flow is negative" fires whenever the forecast dips. A count that is non-zero by
+construction stops being read.
+
+Removed with it: `.mfc-attention`, `.mfc-attention ul`, `.mfc-alert-warning
+.mfc-link`, `.mfc-attention>#mfc-attention>summary`, and `.mfc-attention h2` from
+the shared heading rule.
+
+`mfcAttention` was the only caller that linked into a flattened section, so the
+`tagName` guard and the two `tabindex="-1"` attributes added for it are reverted.
+The one surviving `mfcLink` target, `mfc-spending`, is still a `<details>`.
+
 ## Two sections flattened
 
 *Detailed monthly figures* and *Cash reconciliation* are plain `<section>`
@@ -53,16 +79,10 @@ elements, not `<details>`. Neither can be collapsed, and neither needs a tap.
 *Recent transactions* — the account balances are read alongside the figures, not
 after the transaction list.
 
-`mfcAttention` links to `mfc-figures`, which is no longer a `<details>`, so the
-`data-mfc-target` handler now checks `tagName` before setting `.open` and falls
-back to focusing the section heading. Both new headings carry `tabindex="-1"` so
-that focus lands for keyboard users.
-
 ## Resulting page order
 
 ```
 Controllable spending allowance   (card)
-Needs attention
 Detailed monthly figures          (always visible)
 Cash reconciliation               (always visible)
 Recent transactions
