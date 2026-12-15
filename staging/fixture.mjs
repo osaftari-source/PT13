@@ -5,11 +5,11 @@ export function synthetic(month) {
     return new Date(Date.UTC(year, m - 1 + offset, 1)).toISOString().slice(0, 7)
   }
   const accounts = ['bni_saving', 'wallet'].map((account_id, i) => ({
-    account_id, display_name: i ? 'Pocket Wallet' : 'BNI Saving', institution: 'BNI',
+    account_id, display_name: i ? 'Pocket Wallet' : 'BNI Saving', account_type:'cash', institution: i?'Cash':'BNI',
     active:true, include_in_liquid_cash:true, include_in_quick_sum:!i, allow_receivable_transactions:true
   }))
   const instruments = ['luna','orbit'].map(instrument_id => ({
-    instrument_id, display_name:'Demo '+instrument_id, active:true, institution:'BRI', asset_group:'equity',
+    instrument_id, display_name:'Demo '+instrument_id, active:true, institution:'BRI', asset_group:'market',
     valuation_method:'manual_market_value', required_for_month_close:true,
     include_in_total_portfolio:true, plan_category_id:instrument_id
   }))

@@ -1,4 +1,5 @@
 """Run from PT13 root after build. Only loopback output is served."""
+import os
 import subprocess
 import threading
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -11,6 +12,21 @@ files = subprocess.check_output(['git','ls-tree','-r','--name-only',baseline]).d
 for path in files:
     assert Path(path).read_bytes() == subprocess.check_output(['git','show',baseline+':'+path]), path
 print('Baseline files identical',len(files))
+head = subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip()
+for branch,sha in [('',head),('infra/portos-staging',''),('main',head),('fork/topic',head),
+                   ('infra/portos-staging','0'*40),('infra/portos-staging',head)]:
+    run = subprocess.run(['node','staging/build.mjs'], capture_output=True,
+        env=dict(os.environ,CF_PAGES='1',CF_PAGES_BRANCH=branch,CF_PAGES_COMMIT_SHA=sha))
+    print(branch,sha[:8],run.returncode)
+    if branch=='infra/portos-staging' and sha==head:
+        assert run.returncode==0,run.stderr
+    else:
+        assert b'Unverified staging source' in run.stderr
+for file in [*root.rglob('*'),*Path('staging').glob('*.*')]:
+    if file.is_file() and file.suffix!='.png' and file.name!='test.py':
+        source=file.read_text()
+        assert not any(marker in source for marker in ['script.google.com','docs.google.com',
+            'BEGIN PRIVATE KEY','AIza','ghp_','github_pat_','AKIA','pt13_token']),file
 headers = (root/'_headers').read_text().splitlines()[1:]
 
 
@@ -46,11 +62,19 @@ with sync_playwright() as pw:
     p.goto(origin+'/Chart-LICENSE.md')
     ev("""async()=>{localStorage.pt13_cache='dummy';sessionStorage.pt13_away_at='dummy'
       await caches.open('another-app');await caches.open('portos-stage:v1:old')}""")
+    context.add_init_script("""const get=Storage.prototype.getItem
+      Storage.prototype.getItem=function(key){
+        if(!key.startsWith('portos-stage:'))throw Error('unscoped storage read')
+        return get.call(this,key)
+      }""")
     p.goto(origin+'/')
+    assert head[:12] in p.inner_text('#stage')
+    assert ev("portfolioRecordedRows(S.month).length>=4")
     print(browser.version,p.inner_text('body')[:260],errors)
     assert ev("S.data.privateData && S.page==='dashboard' && !!window.Chart")
     ev('navigator.serviceWorker.ready.then(()=>true)')
     assert ev("caches.keys()")==['another-app']
+    assert ev("Object.keys(localStorage).every(k=>k==='pt13_cache'||k.startsWith('portos-stage:'))")
     original=ev('S.data.transactions')
     for page in ['monthly','portfolio','settings','dashboard']:
         p.click('#mobileNav [data-page='+page+']')
@@ -112,8 +136,21 @@ with sync_playwright() as pw:
     assert ev('!!S.report') and len(p.inner_text('#page'))>500
     print('report',p.inner_text('#page')[:90])
     assert ev("post('unknown').then(()=>false,e=>e.message.includes('Unsupported'))")
+    ev("""async()=>{
+        const {result}=await post('createReceivable',{receivable:{short_reference:'Test',original_amount:500,
+          source_account_id:'wallet',origination_date:today()}})
+        const receivable_id=result.receivable.receivable_id
+        await post('updateReceivableMetadata',{receivable_id,updates:{notes:'test'}})
+        await post('recordReceivableSettlement',{settlement:{receivable_id,amount:500,account_id:'wallet'}})
+        const rec=(await post('getAll')).receivables.at(-1)
+        if(rec.status!=='Settled'||rec.notes!=='test')throw Error('receivable')
+        await post('saveMonthSnapshot',{reporting_month:latestClosed(),status:'confirmed_closed',
+          rows:[{instrument_id:'orbit',amount:100}]})
+        if((await post('getAll')).portfolioSnapshots.at(-1).amount!==100)throw Error('snapshot')
+    }""")
     p.reload()
-    assert last()['category_id']=='cash_unaccounted'
+    assert ev("S.data.transactions.some(t=>t.category_id==='cash_unaccounted')")
+    assert last()['transaction_type']=='receivable_settlement'
     with p.expect_navigation():
         p.click('#resetStage')
     assert ev('S.data.transactions')==original
@@ -122,7 +159,10 @@ with sync_playwright() as pw:
     ev("localStorage.setItem(K.cache,'{}')")
     p.reload()
     assert not p.locator('#app').count() and 'unavailable' in p.inner_text('#stage')
-    print('requests',sorted(requests))
+    context.route('**/app.js*',lambda route:route.abort())
+    p.reload()
+    assert not p.locator('#app').is_visible() and 'unavailable' in p.inner_text('#stage')
+    print('requests' ,sorted(requests))
     assert all(url.startswith(origin+'/') for url in requests)
     browser.close()
 server.shutdown()

@@ -1,6 +1,6 @@
 import {execFileSync} from 'node:child_process'
 import {createHash} from 'node:crypto'
-import {readFileSync,writeFileSync,cpSync,mkdirSync} from 'node:fs'
+import {readFileSync,writeFileSync,cpSync,mkdirSync,readdirSync,lstatSync} from 'node:fs'
 import {synthetic} from './fixture.mjs'
 
 const git=(...args)=>execFileSync('git',args,{encoding:'utf8'}).trim()
@@ -74,7 +74,7 @@ js=js.replaceAll('&&isUnlocked()','').replaceAll('Google Sheets','staging storag
   .replaceAll('Private authenticated sync','Local simulation').replaceAll('Private data synced','Synthetic data refreshed')
 if(/fetch\s*\(|apiUrl|sessionStorage|pt13_|localStorage\.(?![a-zA-Z]+\(K\.|removeItem\(k\))|script\.google|type="password"|isUnlocked/.test(js))
   throw Error('Unexpected connection or storage path')
-js="if(!['127.0.0.1','localhost'].includes(location.hostname)&&!location.hostname.endsWith('.portos-staging.pages.dev'))throw Error('Invalid staging host');\n"+js
+js="'use strict';if(!['127.0.0.1','localhost'].includes(location.hostname)&&!location.hostname.endsWith('.portos-staging.pages.dev'))throw Error('Invalid staging host');\n"+js
 const csp="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'"
 const html=read('index.html').replace('<head>',`<head><meta http-equiv="Content-Security-Policy" content="${csp}">`)
   .replace(/https:[^"]+chart.umd.js/,'chart.js').replaceAll('PortOS','PortOS Staging')
@@ -91,6 +91,13 @@ body{padding-top:60px!important}
 `
 const out='staging/dist/'
 mkdirSync(out,{recursive:true})
+// Never publish stale extras or follow output symlinks on a rebuild.
+const icons=JSON.parse(read('manifest.json')).icons.map(i=>i.src)
+const allowed=['index.html','styles.css','app.js','_headers','manifest.json','chart.js',
+  'Chart-LICENSE.md','service-worker.js','icons',...icons]
+if(lstatSync('staging/dist').isSymbolicLink() || readdirSync(out,{recursive:true})
+  .some(path=>!allowed.includes(path)||lstatSync(out+path).isSymbolicLink()))
+  throw Error('Unexpected output entry')
 const write=(file,data)=>writeFileSync(out+file,data)
 write('index.html',html)
 write('styles.css',css)
