@@ -653,9 +653,13 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .mfc-line{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:13px}
 .mfc-line span,.mfc-line strong{min-width:0;overflow-wrap:anywhere}
 .mfc-line strong{text-align:right;font-variant-numeric:tabular-nums}
-.mfc-card-status{font-size:13px;font-weight:600}
 .mfc-progress{margin:4px 0;background:var(--surface-2)}
 .mfc-progress .bar-fill{background:var(--accent)}
+/* Past 100%: red for an overspent envelope, green for an exceeded target. */
+.mfc-progress .bar-fill.bad{background:var(--neg)}
+.mfc-progress .bar-fill.pos{background:var(--pos)}
+.mfc-budget-percent.bad{color:var(--neg)}
+.mfc-budget-percent.pos{color:var(--pos)}
 .mfc-link{min-height:44px;max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:left}
 .mfc-card .mfc-link{margin-top:auto;align-self:flex-start}
 .mfc-attention{margin-top:12px}
@@ -698,20 +702,12 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 #mfc-centre .mfc-card{padding:14px 16px;gap:6px}
 #mfc-centre .mfc-card h3{font-size:1rem;line-height:1.25}
 #mfc-centre .mfc-value{font-size:clamp(1.35rem,5vw,1.75rem);line-height:1.15}
-#mfc-centre .mfc-basis,#mfc-centre .mfc-line,#mfc-centre .mfc-card-status{line-height:1.25}
+#mfc-centre .mfc-basis,#mfc-centre .mfc-line{line-height:1.25}
 #mfc-centre .mfc-line{font-size:.93rem}
 #mfc-centre .mfc-card .mfc-link{min-height:44px;padding:6px 10px}
 #mfc-centre .mfc-progress{margin:4px 0;height:6px}
-.mfc-cash-summary,.mfc-budget-summary{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.mfc-cash-summary>div:first-child,.mfc-budget-summary>div:first-child{min-width:0}
-.mfc-ring{display:grid;place-items:center;flex:none;width:80px;height:80px;max-width:40%;position:relative;color:var(--accent)}
-.mfc-ring-over{color:var(--warn)}
-.mfc-ring svg{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke-width:5}
-.mfc-ring-track{stroke:var(--surface-2)}
-.mfc-ring-value{stroke:currentColor}
-.mfc-ring-label{display:grid;gap:1px;text-align:center;min-width:0;max-width:100%;color:var(--ink-2);line-height:1.1;font-size:.8rem}
-.mfc-ring-label strong{font-size:.98rem;font-variant-numeric:tabular-nums}
-.mfc-ring .mfc-ring-label{position:relative;max-width:85%}
+.mfc-budget-summary{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.mfc-budget-summary>div:first-child{min-width:0}
 .mfc-budget-percent{min-width:0}
 .mfc-allowance-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));gap:6px}
 .mfc-allowance-tile{background:var(--surface-2);border-radius:7px;min-width:0;display:grid;gap:1px;padding:6px 9px}

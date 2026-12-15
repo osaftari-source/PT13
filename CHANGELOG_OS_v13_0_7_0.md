@@ -69,8 +69,37 @@ no share digits appear in masked output.
 - `compositionBarsHtml` unit-tested for ordering, bar widths, HTML escaping,
   the empty-month fallback and masked mode
 
+### Every command-centre card now shares one shape
+
+New `mfcMeter(value, percent, label, overTone, caption)` renders a value with its
+percentage beside it over a bar. All three cards that carry a ratio use it.
+
+- **Cash outflow against THP** — the 80x80 `mfcGauge` ring is retired. It spent
+  up to 40% of the card width encoding a number it also printed in its centre.
+  `mfcGauge`, the eight `.mfc-ring*` rules and `.mfc-cash-summary` are removed.
+- **Investment contribution progress** trimmed from seven elements to four. The
+  standalone "Target completion" line duplicated the bar, and `mfcState`'s
+  status text ("In progress") only restated the percentage; both are gone. The
+  planned target moves into the remaining-target label, so no figure is lost.
+  `mfcState`, `investStatus` and `.mfc-card-status` are removed with them.
+
+### Over-threshold bars carry a tone
+
+`mfcProgress` clamped to 100% with no over-state, so 103.1% of a controllable
+budget rendered as a *full accent-blue bar* — the page's loudest warning read as
+a completed goal.
+
+`mfcProgress(percent, label, overTone)` now applies `overTone` past 100%.
+Direction is the caller's to decide: overshooting a spending envelope is `bad`
+(red), exceeding a contribution target is `pos` (green). The percentage chip
+takes the same tone. `.mfc-progress .bar-fill.bad/.pos` are specific enough to
+beat the existing `.mfc-progress .bar-fill` rule, which would otherwise win on
+source order.
+
+**Masking:** the tone is itself a disclosure, so it is dropped when masked —
+`budgetCaption` already forces "Remaining budget" under masking, and a red chip
+would have given the state away behind the dots.
+
 ## Not done
 
-The cash card's `mfcGauge` ring is unchanged — it now lives inside `mfc-summary`
-rather than at the top of the page, so its footprint no longer costs anything
-above the fold. Replacing it with a bar remains open.
+Nothing outstanding from this round.

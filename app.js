@@ -1176,15 +1176,20 @@ function mfcSection(id,title,html,opened=false){
 }
 function mfcMoney(value){return Number.isFinite(value)?compact(value):'Unavailable'}
 function mfcPercent(value){return !Number.isFinite(value)?'Unavailable':S.masked?'••••':`${value.toFixed(1)}%`}
-function mfcProgress(percent,label){
+// overTone: the fill class to use past 100%. Overshooting is bad for a spending
+// envelope ('bad') and good for a contribution target ('pos'), so the caller says which.
+function mfcProgress(percent,label,overTone=''){
   if(S.masked||!Number.isFinite(percent))return '';
   const v=Math.min(100,Math.max(0,percent));
-  return `<div class="bar-track mfc-progress" role="progressbar" aria-label="${label}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${v.toFixed(1)}"><div class="bar-fill" style="width:${v.toFixed(1)}%"></div></div>`;
+  const tone=percent>100&&overTone?` ${overTone}`:'';
+  return `<div class="bar-track mfc-progress" role="progressbar" aria-label="${label}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${v.toFixed(1)}"><div class="bar-fill${tone}" style="width:${v.toFixed(1)}%"></div></div>`;
 }
-function mfcGauge(percent){
-  if(S.masked||!Number.isFinite(percent))return '<div class="mfc-ring-label"><strong>'+mfcPercent(percent)+'</strong><span>THP used</span></div>';
-  const arc=Math.min(100,Math.max(0,percent)).toFixed(2);
-  return `<div class="mfc-ring${percent>100?' mfc-ring-over':''}"><svg viewBox="0 0 80 80" aria-hidden="true" focusable="false"><circle class="mfc-ring-track" cx="40" cy="40" r="34"/><circle class="mfc-ring-value" cx="40" cy="40" r="34" pathLength="100" stroke-dasharray="${arc} 100" transform="rotate(-90 40 40)"/></svg><div class="mfc-ring-label"><strong>${mfcPercent(percent)}</strong><span>THP used</span></div></div>`;
+// A value with its percentage beside it, over a bar. The shared shape of every command-centre card.
+function mfcMeter(value,percent,label,overTone='',caption=''){
+  // The tone is itself a disclosure, so it is dropped when masked: the allowance
+  // caption already hides whether the month is over or under.
+  const tone=!S.masked&&percent>100&&overTone?` ${overTone}`:'';
+  return `<div class="mfc-budget-summary"><div>${caption?`<p class="mfc-basis">${caption}</p>`:''}<div class="mfc-value">${value}</div></div>${Number.isFinite(percent)?`<strong class="mfc-budget-percent${tone}">${mfcPercent(percent)}</strong>`:''}</div>${mfcProgress(percent,label,overTone)}`;
 }
 function compositionBarsHtml(exp){
   const source=(exp.costCentreList&&exp.costCentreList.length)
@@ -1202,7 +1207,6 @@ function compositionBarsHtml(exp){
   return `<div class="card composition-card"><p class="mfc-basis">Share of recorded spending · bar length is relative to the largest cost centre</p><div class="composition-bars">${rows.map(bar).join('')}</div></div>`;
 }
 function mfcTile(label,value){return `<div class="mfc-allowance-tile"><span>${label}</span><strong>${mfcMoney(value)}</strong></div>`}
-function mfcState(text,tone=''){return S.masked?'<p class="mfc-card-status">Status hidden</p>':`<p class="mfc-card-status ${tone}">${text}</p>`}
 function mfcLine(label,value){return `<div class="mfc-line"><span>${label}</span><strong>${value}</strong></div>`}
 function mfcLink(target,text){return `<button type="button" class="small-btn mfc-link" data-mfc-target="${target}">${text}</button>`}
 function mfcCard(id,title,subtitle,body){
@@ -1215,8 +1219,7 @@ function mfcOverview(month,status,f,budget,rate){
   const cashComparable=Number.isFinite(out)&&Number.isFinite(thp)&&thp>0;
   const used=cashComparable?out/thp*100:null,headroom=cashComparable?thp-out:null;
   const cash=mfcCard('cash','Cash outflow against THP',future?'Planned cash outflow':past?'Recorded cash outflow':'Actual cash outflow',
-    `<div class="mfc-cash-summary"><div><div class="mfc-value">${Number.isFinite(out)?mfcMoney(out):'No cash outflow plan available'}</div>
-    </div>${mfcGauge(used)}</div>
+    `${mfcMeter(Number.isFinite(out)?mfcMoney(out):'No cash outflow plan available',used,'THP used','bad')}
     ${mfcLine(cashComparable&&!S.masked&&headroom<0?'Amount exceeded':'THP headroom',mfcMoney(Number.isFinite(headroom)?Math.abs(headroom):null))}
     ${mfcLink('mfc-figures','View cash outflow details')}`);
   let allowanceBody='';
@@ -1227,21 +1230,24 @@ function mfcOverview(month,status,f,budget,rate){
     else{
       const budgetCaption=S.masked||rate.remain>=0?'Remaining budget':'Amount over budget';
       const spendingPct=Number.isFinite(rate.budget)&&rate.budget>0&&Number.isFinite(rate.spent)?rate.spent/rate.budget*100:null;
-      allowanceBody=`<div class="mfc-budget-summary"><div><p class="mfc-basis">${budgetCaption}</p><div class="mfc-value">${mfcMoney(Math.abs(rate.remain))}</div></div>
-      ${Number.isFinite(spendingPct)?`<strong class="mfc-budget-percent">${mfcPercent(spendingPct)}</strong>`:''}</div>
-      ${mfcProgress(spendingPct,'Controllable budget used')}
-      `;
+      allowanceBody=mfcMeter(mfcMoney(Math.abs(rate.remain)),spendingPct,'Controllable budget used','bad',budgetCaption);
     }
     if(status==='current')allowanceBody+=`<div class="mfc-allowance-tiles">${mfcTile(`Daily allowance · ${rate.days} ${rate.days===1?'day':'days'} left`,rate.daily)}</div>`;
     allowanceBody+=mfcLink('mfc-spending','View spending-rate breakdown');
   }
   const allowance=mfcCard('allowance','Controllable spending allowance',future?'Future month plan':past?'Historical spending':'Current-month spending rate',allowanceBody);
   const invPlan=budget.investmentPlan,invActual=budget.investmentActual,positiveTarget=comparison&&Number.isFinite(invPlan)&&invPlan>0,invPct=!future&&positiveTarget?invActual/invPlan*100:null,invRemain=invPlan-invActual;
-  const investStatus=invActual>invPlan?'Above target':invActual===invPlan?'Target met':past?'Below target':invActual<=0?'Not started':'In progress';
-  let invBody=`<div class="mfc-value">${future?(positiveTarget?mfcMoney(invPlan):'No investment target'):mfcMoney(invActual)}</div>`;
-  if(future&&invActual!==0)invBody+=mfcLine('Recorded contributions',mfcMoney(invActual));
-  if(!future&&comparison)invBody+=mfcLine('Planned target',positiveTarget?mfcMoney(invPlan):'No investment target');
-  if(!future&&positiveTarget)invBody+=mfcLine('Target completion',mfcPercent(invPct))+mfcLine(S.masked||invRemain>=0?'Remaining target':'Above target amount',mfcMoney(Math.abs(invRemain)))+mfcProgress(invPct,'Investment target completion')+mfcState(investStatus,invRemain<0?'pos':'');
+  let invBody;
+  if(!future&&positiveTarget){
+    // Trimmed: the percentage rides on the bar and the status line only restated it,
+    // so both are gone. The planned target is recoverable as recorded + remaining.
+    invBody=mfcMeter(mfcMoney(invActual),invPct,'Investment target completion','pos')
+      +mfcLine(S.masked||invRemain>=0?`Remaining of ${mfcMoney(invPlan)} target`:'Above target amount',mfcMoney(Math.abs(invRemain)));
+  }else{
+    invBody=`<div class="mfc-value">${future?(positiveTarget?mfcMoney(invPlan):'No investment target'):mfcMoney(invActual)}</div>`;
+    if(future&&invActual!==0)invBody+=mfcLine('Recorded contributions',mfcMoney(invActual));
+    if(!future&&comparison)invBody+=mfcLine('Planned target',positiveTarget?mfcMoney(invPlan):'No investment target');
+  }
   if(!comparison)invBody+='<p>Plan comparison unavailable for this month.</p>';
   invBody+=mfcLink('mfc-investment','View investments and reallocation');
   const investment=mfcCard('investment','Investment contribution progress',future?'Planned target':'Recorded contributions',invBody);
