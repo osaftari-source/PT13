@@ -148,3 +148,57 @@ cases in test_hosts uses a fresh context with requests fulfilled from disk
 and workers blocked. Six allowed origins render synthetic dashboards with
 Chart.version 4.4.1. Twelve unauthorized origins throw before storage reads
 and leave the app hidden. The regular loopback suite tests the real worker.
+
+## INFRA-001-CSP-FIX — handler inventory and evidence
+
+[Approved scope](https://github.com/osaftari-source/agent-sandbox/blob/e52411b419573b48a0c582a030a1cc769c2e1ec6/infra-001-csp-fix/SPEC.md)
+against PT13 4ecddaf86707696bbd352b4c4f7a8c854f038fec. Cloudflare stays
+pinned to that commit. This correction needs separate deployment authorization.
+
+| Source and template | Control and intended action | Staging transformation | Browser regression |
+| --- | --- | --- | --- |
+| app.js:1340, openTransactionMenu, generated app.js:1664 | Record activity → Cancel clears modalHost with no financial write | Replace the exact button and binding boundary once. Bind closeModal to the fresh activityCancel button after modal insertion. No persistent delegated listener. | test_visible opens via mobile + or desktop Record activity after navigation. Click, Enter and Space each clear the modal exactly once. |
+
+This is the only executable inline attribute found. Inspection covered the
+complete source app.js and index.html, generated index.html, app.js and
+Chart.js, including dynamic template strings and attribute setters. Neither
+HTML entry point contains handlers. The generated worker has no UI. DOM
+property assignments such as backdrop.onclick and form.onsubmit already
+bind functions. The report variable oneOffDrivers at app.js:1053 is a
+declaration, not an event attribute. There are no remaining literal inline
+handlers or JavaScript URLs in generated UI. The scanner is conservative
+and can flag harmless text. It cannot prove safety of arbitrary computed
+strings. A DOM observer also inspects inserted subtrees and changed attributes
+in tested workflows.
+
+Run the existing python3 staging/test.py command from a clean checkout.
+The build calls the guards before writing output. guards.test.mjs rejects
+changed and duplicate source snippets, the original template, four inline
+attribute forms and two JavaScript URL forms, including encoded characters.
+No dependency changes. The generated _headers SHA-256 remains
+c5e7e0524ae96d56d85e307117be9d8eebd3bee908540b18f168966e3a3b32b0.
+The suite compares the served CSP against the meta policy plus the existing
+header-only frame-ancestors restriction.
+
+Chromium 156, 915 CSS pixels high, isolated contexts with synthetic data.
+Each width exercised nine visible navigation clicks across three menu cycles,
+form cancellation, create, edit and confirmed delete through Monthly, then reset.
+
+| Width | Modal writes per menu cycle | Initial / created / edited / deleted counts | Loopback requests |
+| --- | --- | --- | --- |
+| 360 | 1 open, 1 clear | 92 / 93 / 93 / 92 | 9 |
+| 412 | 1 open, 1 clear | 92 / 93 / 93 / 92 | 9 |
+| 1440 | 1 open, 1 clear | 92 / 93 / 93 / 92 | 9 |
+
+A separate disk-only control replay restored the original menu template
+in memory. Clicking Cancel produced script-src-attr events from app.js with
+blocked URI inline and left the dialog open. On the corrected artifact,
+monitoring starts before navigation and records console location, origin,
+source file, blocked URI, directive and line for diagnosis. Any CSP event,
+CSP console error or observed inline DOM finding fails the suite regardless
+of source. Zero findings in tested workflows, zero exclusions, zero unexpected
+external requests. The intentional missing-bundle test still reports a
+network failure. All earlier host, metadata, dependency, storage, worker,
+functional and failure-path checks passed, with 75/75 baseline files identical.
+These are local results. Live deployment, owner retesting, header inspection
+and full live network capture remain outstanding.
