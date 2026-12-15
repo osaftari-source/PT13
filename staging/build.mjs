@@ -21,7 +21,7 @@ if(createHash('sha256').update(gs).digest('hex')!=='b57a5b209d8c49621d1bd37bdfaf
 const lines=(first,last)=>gs.split('\n').slice(first-1,last).join('\n')
 // Only schemas, value helpers and row handlers. No entry points, auth or I/O.
 const mock=read('staging/mock-api.txt')
-  .replace('/* ROW_HANDLERS */',()=>[lines(15,34),lines(129,131),lines(206,389)
+  .replace('/* ROW_HANDLERS */',()=>[lines(15,34),lines(129,131),lines(137,137),lines(206,389)
     .replace('function normalizeTransaction','function normalizeStandard')].join('\n'))
   .replace('/* ACTIONS */',()=>lines(57,67))
 
