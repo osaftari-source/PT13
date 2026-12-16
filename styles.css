@@ -165,7 +165,6 @@
 .cost-centre-card>summary::-webkit-details-marker{display:none}
 .report-print-chart{display:none;max-width:100%;height:auto}
 .txn-feed-card{overflow:hidden}
-.txn-feed-toolbar{display:grid;gap:10px}
  .txn-search{display:flex;gap:8px;min-width:0}
 .txn-search input{flex:1 1 auto;min-width:0;width:100%;height:36px;padding:0 12px;
   border:1px solid var(--line-strong);border-radius:var(--r-control);
