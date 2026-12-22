@@ -1,6 +1,6 @@
 'use strict';
-/* PortOS OS v13.0.8.1 — Monthly Financial Command Centre. */
-const APP_VERSION='OS v13.0.8.1';
+/* PortOS OS v13.0.8.2 — Monthly Financial Command Centre. */
+const APP_VERSION='OS v13.0.8.2';
 const K={endpoint:'pt13_endpoint',token:'pt13_token',cache:'pt13_cache',pin:'pt13_pin_hash',salt:'pt13_pin_salt',mask:'pt13_values_masked',unlocked:'pt13_unlocked_until',away:'pt13_away_at',theme:'pt13_theme'};
 const SESSION_MS=5*60*1000, AWAY_MS=60*1000;
 const PAGES=[['dashboard','dashboard','Dashboard'],['monthly','monthly','Monthly'],['portfolio','portfolio','Portfolio'],['settings','settings','Settings']];
@@ -354,7 +354,10 @@ function splitBillReimbursementFlowForAccount(t,account,afterMonth,asOfMonth){
   if(receivedAccount!==account)return 0;
   return n(t.reimbursement_amount)||n(t.reimbursable_amount);
 }
-function balancesForMonth(month){const accounts=Object.values(maps().accounts).filter(a=>bool(a.include_in_liquid_cash));const balRows=S.data?.accountBalances||[];const tx=S.data?.transactions||[];const out={};accounts.forEach(a=>{const id=key(a.account_id);const anchors=balRows.filter(b=>key(b.account_id)===id&&b.reporting_month<=month&&n(b.actual_balance)!==0).sort((x,y)=>String(x.reporting_month).localeCompare(y.reporting_month));const anchor=anchors.at(-1);let total=anchor?n(anchor.actual_balance):0;const after=anchor?.reporting_month||'';tx.filter(t=>t.reporting_month>after&&t.reporting_month<=month).forEach(t=>total+=flowForAccount(t,id));tx.forEach(t=>total+=splitBillReimbursementFlowForAccount(t,id,after,month));out[id]={amount:total,anchor:anchor?.reporting_month||'',confirmed:anchor?.reporting_month===month};});return out}
+// A balance checked before its month is over covers activity up to and including that day only.
+// Checked on the last day or later (the usual month-end routine), it covers the whole month.
+function anchorCutoff(anchor){const observed=String(anchor?.balance_observed_date||'').slice(0,10);return observed&&observed.slice(0,7)===anchor.reporting_month?observed:''}
+function balancesForMonth(month){const accounts=Object.values(maps().accounts).filter(a=>bool(a.include_in_liquid_cash));const balRows=S.data?.accountBalances||[];const tx=S.data?.transactions||[];const out={};accounts.forEach(a=>{const id=key(a.account_id);const anchors=balRows.filter(b=>key(b.account_id)===id&&b.reporting_month<=month&&String(b.actual_balance??'')!=='').sort((x,y)=>String(x.reporting_month).localeCompare(y.reporting_month));const anchor=anchors.at(-1);let total=anchor?n(anchor.actual_balance):0;const after=anchor?.reporting_month||'',cutoff=anchorCutoff(anchor);tx.filter(t=>(t.reporting_month>after||(cutoff&&t.reporting_month===after&&String(t.transaction_date||'').slice(0,10)>cutoff))&&t.reporting_month<=month).forEach(t=>total+=flowForAccount(t,id));tx.forEach(t=>{total+=splitBillReimbursementFlowForAccount(t,id,after,month);const received=String(t.reimbursement_date||'').slice(0,10);if(cutoff&&received.slice(0,7)===after&&received>cutoff)total+=splitBillReimbursementFlowForAccount(t,id,'',after)});out[id]={amount:total,anchor:anchor?.reporting_month||'',confirmed:anchor?.reporting_month===month};});return out}
 function walletBalanceForMonth(month){const fallback=balancesForMonth(month).wallet||{amount:0,anchor:'',confirmed:false};const anchors=(S.data?.accountBalances||[]).filter(b=>key(b.account_id)==='wallet'&&b.reporting_month===month&&String(b.actual_balance??'')!=='').map((b,i)=>({b,i})).sort((x,y)=>`${String(x.b.balance_observed_date||'')}|${String(x.i).padStart(6,'0')}`.localeCompare(`${String(y.b.balance_observed_date||'')}|${String(y.i).padStart(6,'0')}`));const anchor=anchors.at(-1)?.b;if(!anchor)return fallback;const observed=String(anchor.balance_observed_date||'').slice(0,10);if(!observed)return fallback;let amount=n(anchor.actual_balance);const tx=S.data?.transactions||[];tx.filter(t=>t.reporting_month===month&&String(t.transaction_date||'').slice(0,10)>observed).forEach(t=>amount+=flowForAccount(t,'wallet'));tx.forEach(t=>{if(key(t.transaction_type)!=='split_bill'||key(t.reimbursement_status)!=='reimbursed')return;const receivedDate=String(t.reimbursement_date||'').slice(0,10);if(!receivedDate||receivedDate<=observed||receivedDate.slice(0,7)!==month)return;if(key(t.reimbursement_account_id||t.account_id)!=='wallet')return;amount+=n(t.reimbursement_amount)||n(t.reimbursable_amount)});return{amount,anchor:month,confirmed:true,observedDate:observed}}
 function monthlyLiquidBalances(month){const liquid=balancesForMonth(month);if(Object.prototype.hasOwnProperty.call(liquid,'wallet'))liquid.wallet=walletBalanceForMonth(month);return liquid}
 function outstandingReceivables(asOfMonth){return (S.data?.receivables||[]).map(r=>{const createdMonth=String(r.origination_date||'').slice(0,7);const outTx=(S.data?.transactions||[]).filter(t=>t.receivable_id===r.receivable_id&&key(t.transaction_type)==='receivable_out'&&t.reporting_month<=asOfMonth);if(!outTx.length&&createdMonth&&createdMonth>asOfMonth)return null;const outs=outTx.reduce((s,t)=>s+n(t.amount),0)||(createdMonth&&createdMonth<=asOfMonth?n(r.original_amount):0);if(!outs)return null;const paid=(S.data?.transactions||[]).filter(t=>t.receivable_id===r.receivable_id&&key(t.transaction_type)==='receivable_settlement'&&t.reporting_month<=asOfMonth).reduce((s,t)=>s+n(t.amount),0);const amount=Math.max(0,outs-paid);return{...r,outstanding:amount,status:amount===0?'Settled':amount<outs?'Partially Paid':'Open'}}).filter(r=>r&&r.outstanding>0)}
@@ -892,7 +895,7 @@ function reportExpenseData(month){
   return{rows,regular,incidental,incidentalItems,regularActual,regularBudget,total,repeats,clusters,major,unclear,overBudget,drilldowns,budgetComparisonAvailable:comparisonAvailable,budget};
 }
 function reportCashRows(month){
-  const previous=beforeMonth(month),openBalances=monthlyLiquidBalances(previous),allTx=S.data?.transactions||[];
+  const previous=beforeMonth(month),openBalances=monthlyLiquidBalances(previous),monthBalances=monthlyLiquidBalances(month),allTx=S.data?.transactions||[];
   return Object.values(maps().accounts).filter(a=>bool(a.include_in_liquid_cash)).map(a=>{
     const id=key(a.account_id),tx=transactions(month),opening=openBalances[id]?.amount||0;
     const income=tx.filter(t=>key(t.transaction_type)==='income'&&!isValuationIncomeCategory(t.category_id)&&key(t.account_id)===id).reduce((s,t)=>s+n(t.amount),0);
@@ -907,7 +910,7 @@ function reportCashRows(month){
     const reimbursementIn=allTx.filter(t=>key(t.transaction_type)==='split_bill'&&String(t.reimbursement_date||'').slice(0,7)===month&&key(t.reimbursement_account_id||t.account_id)===id).reduce((s,t)=>s+n(t.reimbursement_amount),0);
     const calculated=opening+income-expense-investment+transferIn-transferOut+reallocationIn-reallocationOut-receivableOut+settlementIn+reimbursementIn;
     const confirmed=(S.data?.accountBalances||[]).find(b=>b.reporting_month===month&&key(b.account_id)===id&&String(b.actual_balance??'')!=='');
-    const ending=confirmed?(id==='wallet'?n(walletBalanceForMonth(month).amount):n(confirmed.actual_balance)):calculated,variance=confirmed?ending-calculated:0;
+    const ending=confirmed?n(monthBalances[id]?.amount):calculated,variance=confirmed?ending-calculated:0;
     const status=confirmed?(Math.abs(variance)<=1?'Reconciled':'Variance Detected'):(monthHasEnded(month)?'Pending Confirmation':'Current Position');
     return{id,label:a.display_name,opening,income,expense,investment,transferIn,transferOut,reallocationIn,reallocationOut,receivableOut,settlementIn,reimbursementIn,calculated,ending,variance,status};
   });
