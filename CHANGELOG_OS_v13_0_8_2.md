@@ -31,8 +31,11 @@ the check is assumed to be in the checked balance.
 
 ## Tests
 
-`node staging/balances.test.mjs` covers 32 cases with invented amounts,
+`node staging/balances.test.mjs` covers 40 cases with invented amounts,
 including the monthly report.
+
+`node staging/baseline-equality.mjs <v13.0.8.1 app.js>` checks that balances, totals,
+forecast and report are the same as before when every check covers a whole month.
 
 Known and unchanged: with split bills, the report's variance still differs from the
 balance, because it counts only your share of the bill.
