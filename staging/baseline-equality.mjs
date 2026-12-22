@@ -37,7 +37,8 @@ const old=load(baseline),now=load(candidate)
 let compared=0
 for(const app of [old,now]){app.S.data=structuredClone(data);app.S.month=month}
 for(const name of names)for(const m of name==='forecastSeries'?[month]:months){
-  const [a,b]=[old,now].map(app=>JSON.stringify(app[name](m)))
+  // Variance and status in the report are replaced on purpose by the difference since the last check.
+  const [a,b]=[old,now].map(app=>JSON.stringify(app[name](m),(k,v)=>name==='reportCashRows'&&['variance','status'].includes(k)?undefined:v))
   assert.equal(b,a,`${name}, ${m}`);assert(a&&a.length>2,`${name}, ${m}: empty`);compared++
 }
 console.log('ok',compared,'results equal the baseline')
