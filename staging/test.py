@@ -301,7 +301,8 @@ with sync_playwright() as pw:
     for account in ['bni_saving','wallet']:
         submit("openBalance('"+account+"')",actual_balance='11000')
         assert ev("S.data.accountBalances.some(b=>b.reporting_month===S.month && b.actual_balance===11000 && b.account_id==='"+account+"')")
-    assert last()['category_id']=='cash_unaccounted'
+    assert last()['to_instrument_id']=='orbit' # a balance check creates no transaction
+    assert ev('typeof unaccountedFor(S.month).wallet')=='number'
     submit("openValuation('luna','confirm')",amount='7123456')
     assert ev("S.data.assetValuations.some(v=>v.status==='confirmed' && v.amount===7123456)")
     ev("navigateToPage('monthly');openReportSetup()")
@@ -322,7 +323,7 @@ with sync_playwright() as pw:
         if((await post('getAll')).portfolioSnapshots.at(-1).amount!==100)throw Error('snapshot')
     }""")
     p.reload()
-    assert ev("S.data.transactions.some(t=>t.category_id==='cash_unaccounted')")
+    assert not ev("S.data.transactions.some(t=>t.category_id==='cash_unaccounted')")
     assert last()['transaction_type']=='receivable_settlement'
     with p.expect_navigation():
         p.click('#resetStage')
