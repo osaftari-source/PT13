@@ -24,10 +24,15 @@ was left out:
 - The monthly report uses the same balance as the rest of the app, so an early check
   no longer shows later spending as a variance.
 - A bank balance checked at zero is now used. It was ignored before.
+  Blank or non-numeric entries are still ignored.
 
 Bank accounts now follow the rule cash already used: spending dated the same day as
 the check is assumed to be in the checked balance.
 
 ## Tests
 
-`node staging/balances.test.mjs` covers 23 cases with invented amounts.
+`node staging/balances.test.mjs` covers 32 cases with invented amounts,
+including the monthly report.
+
+Known and unchanged: with split bills, the report's variance still differs from the
+balance, because it counts only your share of the bill.

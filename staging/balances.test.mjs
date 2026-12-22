@@ -8,10 +8,11 @@ const from=lines.findIndex(l=>l.startsWith('function flowForAccount'))
 const to=lines.findIndex(l=>l.startsWith('function monthlyLiquidBalances'))
 assert(from>0&&to>from,'balance functions not found')
 const accounts=Object.fromEntries(['bank','wallet'].map(id=>[id,{account_id:id,include_in_liquid_cash:true}]))
+const number=x=>Number(String(x??'').replace(/,/g,''))||0
 const balances=new Function('S','maps','n','key','bool',
   lines.slice(from,to+1).join('\n')+'\nreturn monthlyLiquidBalances')
 const at=(accountBalances,transactions,month)=>balances({data:{accountBalances,transactions}},()=>({accounts}),
-  x=>Number(x)||0,x=>String(x??'').trim().toLowerCase(),Boolean)(month)
+  number,x=>String(x??'').trim().toLowerCase(),Boolean)(month)
 const check=(account_id,actual_balance,balance_observed_date,reporting_month=balance_observed_date.slice(0,7))=>
   ({account_id,actual_balance,balance_observed_date,reporting_month})
 const spend=(account_id,transaction_date,amount,extra)=>({transaction_type:'expense',account_id,transaction_date,
@@ -35,6 +36,9 @@ for(const id of ['bank','wallet']){
   test('check without a date covers its month',[{...dec,balance_observed_date:''}],[spend(id,'2026-12-25',50)],{'2026-12':880,'2027-01':880})
   test('a checked balance of zero counts',[nov,check(id,0,'2026-12-20')],[spend(id,'2026-12-05',100)],{'2026-12':0,'2027-01':0})
   test('blank balance is ignored',[nov,check(id,'','2026-12-20')],[spend(id,'2026-12-05',100)],{'2026-12':900})
+  for(const text of ['-','n/a',' '])
+    test(`balance of "${text}" is ignored`,[nov,check(id,text,'2026-12-20')],[spend(id,'2026-12-05',100)],{'2026-12':900})
+  test('balance stored as text',[check(id,'1,000','2026-11-30')],[spend(id,'2026-12-05',100)],{'2026-12':900})
   const split=(paid,back)=>spend(id,paid,90,{transaction_type:'split_bill',reimbursable_amount:40,
     reimbursement_status:'reimbursed',reimbursement_date:back,reimbursement_amount:40})
   test('repayment after an early check',[dec],[split('2026-12-10','2026-12-28')],{'2026-12':920,'2027-01':920})
@@ -45,3 +49,16 @@ const move={transaction_type:'transfer',from_account_id:'bank',to_account_id:'wa
 const both=at([check('bank',880,'2026-12-20'),check('wallet',100,'2026-12-20')],[move],'2027-01')
 assert.deepEqual([both.bank.amount,both.wallet.amount],[680,300],'transfer after an early check')
 console.log('ok transfer after an early check')
+
+// The monthly report must end on the same balance, with no variance from spending after an early check.
+const reportAt=lines.findIndex(l=>l.startsWith('function reportCashRows'))
+const reportEnd=lines.findIndex((l,i)=>i>reportAt&&l==='}')
+const S={data:{accountBalances:[check('bank',1000,'2026-11-30'),check('bank',880,'2026-12-20')],
+  transactions:[spend('bank','2026-12-05',100),spend('bank','2026-12-25',50)]}}
+const report=new Function('S','maps','n','key','bool','beforeMonth','transactions','isValuationIncomeCategory','personalExpense','isCommittedInvestmentExpense','monthHasEnded',
+  [...lines.slice(from,to+1),...lines.slice(reportAt,reportEnd+1)].join('\n')+'\nreturn reportCashRows')(
+  S,()=>({accounts:{bank:accounts.bank}}),number,x=>String(x??'').trim().toLowerCase(),Boolean,()=>'2026-11',
+  month=>S.data.transactions.filter(t=>t.reporting_month===month),()=>false,t=>t.transaction_type==='expense'?t.amount:0,()=>false,()=>false)
+const [row]=report('2026-12')
+assert.deepEqual([row.opening,row.calculated,row.ending,row.variance],[1000,850,830,-20],'report after an early check')
+console.log('ok report after an early check')
