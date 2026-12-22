@@ -1,6 +1,6 @@
 /**
  * Portfolio Tracker — Apps Script Backend
- * OS v13.0.5.8.3 — Cost Centre Budget Dashboard
+ * OS v13.0.5.8.8 — Reallocation & Redemption Transaction Model
  *
  * Setup:
  * 1. Import Portfolio_Tracker_OS_v13_0_0_Google_Sheets_Backend_Migration.xlsx
@@ -10,7 +10,7 @@
  * 4. Deploy as Web App, execute as yourself, grant access only as needed.
  */
 
-const APP_VERSION = 'OS v13.0.5.8.3';
+const APP_VERSION = 'OS v13.0.5.8.8';
 const TOKEN_PROPERTY = 'PORTFOLIO_SECRET_TOKEN';
 const TABLES = {
   accounts: 'Config_Accounts',
@@ -26,7 +26,7 @@ const TABLES = {
 };
 
 const HEADERS = {
-  Workbook: ['transaction_id','created_timestamp','transaction_date','reporting_month','transaction_type','category_id','amount','account_id','from_account_id','to_account_id','instrument_id','receivable_id','note','source','my_share','reimbursable_amount','reimbursement_status','reimbursement_date','reimbursement_account_id','reimbursement_amount','legacy_type','legacy_instrument','migration_notes','last_updated_timestamp','cost_centre','behaviour'],
+  Workbook: ['transaction_id','created_timestamp','transaction_date','reporting_month','transaction_type','category_id','amount','account_id','from_account_id','to_account_id','instrument_id','receivable_id','note','source','my_share','reimbursable_amount','reimbursement_status','reimbursement_date','reimbursement_account_id','reimbursement_amount','legacy_type','legacy_instrument','migration_notes','last_updated_timestamp','cost_centre','behaviour','from_instrument_id','to_instrument_id'],
   AccountBalances: ['reporting_month','account_id','actual_balance','balance_observed_date','source','status','notes'],
   Asset_Valuations: ['valuation_id','reporting_month','instrument_id','value_type','amount','source','status','value_observed_date','statement_received_date','replaces_valuation_id','notes'],
   Receivables: ['receivable_id','short_reference','origination_date','original_amount','source_account_id','due_date','status','notes','created_source'],
@@ -152,9 +152,15 @@ function ensureRequiredSheets() {
 function ensureSheet(name, headers) {
   let sh = ss().getSheetByName(name);
   if (!sh) { sh = ss().insertSheet(name); sh.getRange(1,1,1,headers.length).setValues([headers]); return sh; }
-  const existing = sh.getRange(1,1,1,Math.max(sh.getLastColumn(), headers.length)).getValues()[0].map(key);
-  if (headers.some(function(h, i) { return key(existing[i]) !== key(h); })) {
-    throw new Error('Sheet ' + name + ' headers do not match v13 schema. Import the prepared v13 workbook or repair the sheet before use.');
+  const lastCol = Math.max(1, sh.getLastColumn());
+  const existing = sh.getRange(1,1,1,lastCol).getValues()[0].map(key);
+  const comparable = Math.min(existing.length, headers.length);
+  for (let i = 0; i < comparable; i++) {
+    if (key(existing[i]) !== key(headers[i])) throw new Error('Sheet ' + name + ' headers do not match v13 schema. Repair the sheet before use.');
+  }
+  if (existing.length < headers.length) {
+    const missing = headers.slice(existing.length);
+    sh.getRange(1, existing.length + 1, 1, missing.length).setValues([missing]);
   }
   return sh;
 }
@@ -212,19 +218,34 @@ function categoryAllowedForTransaction(category, activeCategories, allCategories
 
 function normalizeTransaction(input, isUpdate, existing) {
   const type = key(input.transaction_type || input.type);
-  const allowed = ['income','expense','investment','transfer','split_bill','receivable_out','receivable_settlement'];
+  const allowed = ['income','expense','investment','reallocation','transfer','split_bill','receivable_out','receivable_settlement'];
   if (allowed.indexOf(type) < 0) throw new Error('Invalid transaction type.');
   const transactionDate = isoDate(input.transaction_date || input.date);
   if (!transactionDate) throw new Error('Transaction date is required.');
   const amount = number(input.amount); if (!(amount > 0)) throw new Error('Amount must be greater than zero.');
   const accounts = configuredValues(TABLES.accounts,'account_id');
   const instruments = configuredValues(TABLES.instruments,'instrument_id');
+  const allInstruments = configuredAllValues(TABLES.instruments,'instrument_id');
   const categories = configuredValues(TABLES.categories,'category_id');
   const allCategories = configuredAllValues(TABLES.categories,'category_id');
   const account = key(input.account_id || input.account), from = key(input.from_account_id || input.from_account), to = key(input.to_account_id || input.to_account);
+  const fromInstrument = key(input.from_instrument_id || input.from_instrument), toInstrument = key(input.to_instrument_id || input.to_instrument);
   const category = key(input.category_id || input.category), instrument = key(input.instrument_id || input.instrument), receivable = text(input.receivable_id);
   if (['income','expense','investment','split_bill','receivable_out','receivable_settlement'].indexOf(type) >= 0 && !accounts[account]) throw new Error('Select a valid cash account.');
   if (type === 'transfer' && (!accounts[from] || !accounts[to] || from === to)) throw new Error('Select two different valid transfer accounts.');
+  if (type === 'reallocation') {
+    const sourceCount = (from ? 1 : 0) + (fromInstrument ? 1 : 0), destinationCount = (to ? 1 : 0) + (toInstrument ? 1 : 0);
+    if (sourceCount !== 1 || destinationCount !== 1) throw new Error('Select exactly one From Asset and one To Asset.');
+    if (from && !accounts[from]) throw new Error('Select a valid source cash account.');
+    if (to && !accounts[to]) throw new Error('Select a valid destination cash account.');
+    if (fromInstrument && !allInstruments[fromInstrument]) throw new Error('Select a valid source investment instrument.');
+    if (toInstrument && !instruments[toInstrument]) {
+      const unchangedLegacyDestination = isUpdate && existing && key(existing.to_instrument_id) === toInstrument && allInstruments[toInstrument];
+      if (!unchangedLegacyDestination) throw new Error('Select an active destination investment instrument.');
+    }
+    if (from && to) throw new Error('Use Transfer for cash-account to cash-account movements.');
+    if (fromInstrument && toInstrument && fromInstrument === toInstrument) throw new Error('From Asset and To Asset must be different.');
+  }
   if ((type === 'income' || type === 'expense' || type === 'split_bill') && !categoryAllowedForTransaction(category, categories, allCategories, isUpdate ? existing : null)) throw new Error('Select a valid category.');
   if (type === 'investment' && !instruments[instrument]) throw new Error('Select a valid investment instrument.');
   if ((type === 'receivable_out' || type === 'receivable_settlement') && !receivable) throw new Error('Receivable reference is required.');
@@ -262,7 +283,9 @@ function normalizeTransaction(input, isUpdate, existing) {
     migration_notes: text(input.migration_notes),
     last_updated_timestamp: nowIso(),
     cost_centre: text(categoryConfig.cost_centre || input.cost_centre),
-    behaviour: text(categoryConfig.behaviour || input.behaviour)
+    behaviour: text(categoryConfig.behaviour || input.behaviour),
+    from_instrument_id: type === 'reallocation' ? fromInstrument : '',
+    to_instrument_id: type === 'reallocation' ? toInstrument : ''
   };
 }
 function addTransaction(input) { return appendObject(TABLES.transactions, HEADERS.Workbook, normalizeTransaction(input, false, null)); }
