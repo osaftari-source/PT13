@@ -44,6 +44,13 @@ for(const id of ['bank','wallet']){
   test('repayment after an early check',[dec],[split('2026-12-10','2026-12-28')],{'2026-12':920,'2027-01':920})
   test('repayment before an early check',[dec],[split('2026-12-10','2026-12-15')],{'2026-12':880,'2027-01':880})
   test('repayment in a later month',[dec],[split('2026-12-22','2027-01-05')],{'2026-12':790,'2027-01':830})
+  test('income after an early check',[dec],[spend(id,'2026-12-24',70,{transaction_type:'income'})],{'2026-12':950,'2027-01':950,'2027-02':950})
+  const swap=extra=>spend('','2026-12-26',60,{transaction_type:'reallocation',...extra})
+  test('money moved into an investment after an early check',[dec],[swap({from_account_id:id,to_instrument_id:'fund'})],{'2026-12':820,'2027-01':820})
+  test('investment sold into the account after an early check',[dec],[swap({from_instrument_id:'fund',to_account_id:id})],{'2026-12':940,'2027-01':940})
+  // The early check stops mattering once a later month is checked.
+  test('later check replaces an early one',[dec,check(id,500,'2027-02-01','2027-01')],
+    [spend(id,'2026-12-25',50),spend(id,'2027-01-10',40),spend(id,'2027-02-03',10)],{'2026-12':830,'2027-01':500,'2027-02':490,'2027-03':490})
 }
 const move={transaction_type:'transfer',from_account_id:'bank',to_account_id:'wallet',transaction_date:'2026-12-25',reporting_month:'2026-12',amount:200}
 const both=at([check('bank',880,'2026-12-20'),check('wallet',100,'2026-12-20')],[move],'2027-01')
