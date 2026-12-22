@@ -2,7 +2,8 @@
 // With only month-end checks and no zero balance, every balance-based result must equal the baseline.
 // The whole app.js is loaded with an inert page. Invented data, no network or stored data.
 import assert from 'node:assert/strict'
-import {readFileSync} from 'node:fs'
+import {existsSync,readFileSync} from 'node:fs'
+import {dirname,join} from 'node:path'
 import vm from 'node:vm'
 import {synthetic} from './fixture.mjs'
 
@@ -17,7 +18,9 @@ const load=file=>{
   const page={document:inert,localStorage:store,sessionStorage:store,navigator:{onLine:false},location:{href:'http://localhost/',search:'',hash:''},
     addEventListener(){},matchMedia:()=>inert,setTimeout(){},clearTimeout(){},setInterval(){},clearInterval(){},console,Intl,Date,URL,URLSearchParams}
   page.window=page.self=page.globalThis=page
-  vm.runInNewContext(readFileSync(file,'utf8')+`\n;globalThis.api={S,${names.join(',')}}`,page)
+  // Since v13.1.0 app.js uses cards.js from the same folder.
+  const cards=join(dirname(file),'cards.js'),helpers=existsSync(cards)?readFileSync(cards,'utf8')+'\n':''
+  vm.runInNewContext(helpers+readFileSync(file,'utf8')+`\n;globalThis.api={S,${names.join(',')}}`,page)
   return page.api
 }
 const month='2026-12',months=['2026-10','2026-11','2026-12','2027-01','2027-02']

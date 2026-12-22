@@ -728,7 +728,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .card-tiles .metric-value{display:block;margin-top:4px}
 .card-note{margin:8px 0 0;font-size:12px;line-height:1.5;color:var(--ink-3)}
 .card-missing{color:var(--warn);font-weight:500}
-.card-summary .row:first-of-type{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.card>.metric-value+.row,.card>.card-limit-bar+.row,.card>.card-note+.row{margin-top:12px}
 .card-limit-head{display:flex;justify-content:space-between;gap:12px;margin-top:12px;font-size:13px;color:var(--ink-2)}
 .card-limit-bar{position:relative;height:8px;margin-top:8px;border-radius:4px;background:var(--surface-2);box-shadow:inset 0 0 0 1px var(--line)}
 .card-limit-bar span{display:block;height:100%;border-radius:4px;background:var(--accent)}

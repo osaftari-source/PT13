@@ -168,7 +168,7 @@ function renderCard(){
   const spent=cardSpending(month,[id]),items=cardBaseItems(id),monthly=items.filter(i=>key(i.kind)!=='yearly'),yearly=items.filter(i=>key(i.kind)==='yearly'),bills=cardBills(id).slice().reverse();
   const since=[...s.charges,...s.payments].sort((a,b)=>String(b.transaction_date).localeCompare(String(a.transaction_date))||String(b.created_timestamp).localeCompare(String(a.created_timestamp)));
   const expiring=items.filter(i=>i.end_month&&String(i.end_month).slice(0,7)<month);
-  const carriedSub=s.owed>0&&!s.carried?'Paying the last bill in full':s.mode==='minimum'&&s.owed>0?`After the ${money(s.minimumLeft)} left of the minimum`:'';
+  const carriedSub=s.owed>0&&!s.carried?'Paying the last bill in full':s.mode==='minimum'&&s.owed>0?(s.minimumLeft?`After the ${money(s.minimumLeft)} left of the minimum`:'The minimum is paid'):'';
   $('page').innerHTML=`${cardBack('Credit cards')}
   ${s.late?`<div class="alert bad">${uiIcon('alert')}<span>The minimum of the ${esc(cardDateLabel(s.bill.bill_date))} bill is not fully paid. ${s.lateFee?`The bank may add a late fee of about ${money(s.lateFee)}.`:'The bank may add a late fee.'}</span></div>`:''}
   <div class="card card-summary"><div class="metric-label">Spent this month · ${esc(monthLabel(month))}</div><div class="metric-value">${money(spent.spent)}</div>${cardLine('Extras',money(spent.extras))}${cardLine('Base charges',money(spent.base))}${spent.unaccounted?cardLine('Unaccounted, included in extras',`${unaccountedText(spent.unaccounted).replace('Unaccounted ','')}`,'Difference between the bill and what is recorded'):''}${s.expectedTotal?cardLine('Base still to come',money(s.expectedTotal),`Before the next bill: ${s.expected.map(i=>esc(i.display_name)).join(', ')}`):''}
@@ -288,7 +288,7 @@ function openBillCheck(id,bill=null,draft=null){
   const result=()=>{
     const v=values(),check=v.bill_date?cardBillCheck(id,v):null,host=$('cardResult');
     if(!check){host.innerHTML='<p class="hint">Choose a bill date after the opening bill.</p>';return}
-    const typedFee=(fee?cardFormAmount(form,'fee')||0:0)-n(feeTx?.amount),ticked=ticks().reduce((s,c)=>s+c.amount,0)+typedFee,full=cardBillCheck(id,v,ticked);
+    const newFee=fee?cardFormAmount(form,'fee'):'',typedFee=newFee>0?newFee-n(feeTx?.amount):0,ticked=ticks().reduce((s,c)=>s+c.amount,0)+typedFee,full=cardBillCheck(id,v,ticked);
     host.innerHTML=`${cardLine('Left from the previous bill',money(full.left),esc(cardDateLabel(full.previous.bill_date)))}${cardLine('Base charges and fees',money(full.base+ticked))}${cardLine('Extras in this period',money(full.extras))}${cardLine('Calculated total',money(full.calculated))}${v.total_amount===''?'':`<div class="card-difference">${unaccountedText(full.unaccounted)}</div>${full.unaccounted<0?'<p class="hint">The bill is lower. Often a purchase was posted after this bill: open it and add the posting date.</p>':''}`}`;
   };
   el.bill_date.addEventListener('change',drawTicks);el.total_amount.addEventListener('input',result);el.fee?.addEventListener('input',result);drawTicks();
