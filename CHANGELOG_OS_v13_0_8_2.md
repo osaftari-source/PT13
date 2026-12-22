@@ -31,7 +31,7 @@ the check is assumed to be in the checked balance.
 
 ## Tests
 
-`node staging/balances.test.mjs` covers 40 cases with invented amounts,
+`node staging/balances.test.mjs` covers 48 cases with invented amounts,
 including the monthly report.
 
 `node staging/baseline-equality.mjs <v13.0.8.1 app.js>` checks that balances, totals,

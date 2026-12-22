@@ -43,6 +43,7 @@ for(const id of ['bank','wallet']){
     reimbursement_status:'reimbursed',reimbursement_date:back,reimbursement_amount:40})
   test('repayment after an early check',[dec],[split('2026-12-10','2026-12-28')],{'2026-12':920,'2027-01':920})
   test('repayment before an early check',[dec],[split('2026-12-10','2026-12-15')],{'2026-12':880,'2027-01':880})
+  test('repayment on the day of the check',[dec],[split('2026-12-10','2026-12-20')],{'2026-12':880,'2027-01':880})
   test('repayment in a later month',[dec],[split('2026-12-22','2027-01-05')],{'2026-12':790,'2027-01':830})
   test('income after an early check',[dec],[spend(id,'2026-12-24',70,{transaction_type:'income'})],{'2026-12':950,'2027-01':950,'2027-02':950})
   const swap=extra=>spend('','2026-12-26',60,{transaction_type:'reallocation',...extra})
@@ -53,8 +54,10 @@ for(const id of ['bank','wallet']){
     [spend(id,'2026-12-25',50),spend(id,'2027-01-10',40),spend(id,'2027-02-03',10)],{'2026-12':830,'2027-01':500,'2027-02':490,'2027-03':490})
 }
 const move={transaction_type:'transfer',from_account_id:'bank',to_account_id:'wallet',transaction_date:'2026-12-25',reporting_month:'2026-12',amount:200}
-const both=at([check('bank',880,'2026-12-20'),check('wallet',100,'2026-12-20')],[move],'2027-01')
-assert.deepEqual([both.bank.amount,both.wallet.amount],[680,300],'transfer after an early check')
+for(const month of ['2026-12','2027-01']){
+  const both=at([check('bank',880,'2026-12-20'),check('wallet',100,'2026-12-20')],[move],month)
+  assert.deepEqual([both.bank.amount,both.wallet.amount],[680,300],`transfer after an early check, ${month}`)
+}
 console.log('ok transfer after an early check')
 
 // The monthly report must end on the same balance, with no variance from spending after an early check.
@@ -69,3 +72,21 @@ const report=new Function('S','maps','n','key','bool','beforeMonth','transaction
 const [row]=report('2026-12')
 assert.deepEqual([row.opening,row.calculated,row.ending,row.variance],[1000,850,830,-20],'report after an early check')
 console.log('ok report after an early check')
+
+// The report's state for one account and month, for bank and cash, with the month over.
+const reportRow=(id,rows,tx,month,previous)=>new Function('S','maps','n','key','bool','beforeMonth','transactions','isValuationIncomeCategory','personalExpense','isCommittedInvestmentExpense','monthHasEnded',
+  [...lines.slice(from,to+1),...lines.slice(reportAt,reportEnd+1)].join('\n')+'\nreturn reportCashRows')(
+  {data:{accountBalances:rows,transactions:tx}},()=>({accounts:{[id]:accounts[id]}}),number,x=>String(x??'').trim().toLowerCase(),Boolean,()=>previous,
+  m=>tx.filter(t=>t.reporting_month===m),()=>false,t=>t.transaction_type==='expense'?t.amount:0,()=>false,()=>true)(month)[0]
+for(const id of ['bank','wallet']){
+  const nov=check(id,1000,'2026-11-30'),tx=[spend(id,'2026-12-05',100),spend(id,'2026-12-25',50)]
+  for(const text of ['-','n/a',' ','']){
+    const r=reportRow(id,[nov,check(id,text,'2026-12-20')],tx,'2026-12','2026-11')
+    assert.deepEqual([r.ending,r.variance,r.status],[850,0,'Pending Confirmation'],`${id}: report ignores "${text}"`)
+  }
+  console.log('ok',id,'report ignores a balance that is not a number')
+  assert.equal(reportRow(id,[nov,check(id,0,'2026-12-31')],tx,'2026-12','2026-11').ending,0)
+  console.log('ok',id,'report accepts a checked balance of zero')
+  assert.equal(reportRow(id,[nov,check(id,880,'2026-12-20')],tx,'2027-01','2026-12').opening,830)
+  console.log('ok',id,'next month opens after an early check')
+}

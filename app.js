@@ -910,7 +910,7 @@ function reportCashRows(month){
     const settlementIn=tx.filter(t=>key(t.transaction_type)==='receivable_settlement'&&key(t.account_id)===id).reduce((s,t)=>s+n(t.amount),0);
     const reimbursementIn=allTx.filter(t=>key(t.transaction_type)==='split_bill'&&String(t.reimbursement_date||'').slice(0,7)===month&&key(t.reimbursement_account_id||t.account_id)===id).reduce((s,t)=>s+n(t.reimbursement_amount),0);
     const calculated=opening+income-expense-investment+transferIn-transferOut+reallocationIn-reallocationOut-receivableOut+settlementIn+reimbursementIn;
-    const confirmed=(S.data?.accountBalances||[]).find(b=>b.reporting_month===month&&key(b.account_id)===id&&String(b.actual_balance??'')!=='');
+    const confirmed=(S.data?.accountBalances||[]).find(b=>b.reporting_month===month&&key(b.account_id)===id&&hasCheckedAmount(b));
     const ending=confirmed?n(monthBalances[id]?.amount):calculated,variance=confirmed?ending-calculated:0;
     const status=confirmed?(Math.abs(variance)<=1?'Reconciled':'Variance Detected'):(monthHasEnded(month)?'Pending Confirmation':'Current Position');
     return{id,label:a.display_name,opening,income,expense,investment,transferIn,transferOut,reallocationIn,reallocationOut,receivableOut,settlementIn,reimbursementIn,calculated,ending,variance,status};
