@@ -18,8 +18,8 @@ const load=file=>{
   const page={document:inert,localStorage:store,sessionStorage:store,navigator:{onLine:false},location:{href:'http://localhost/',search:'',hash:''},
     addEventListener(){},matchMedia:()=>inert,setTimeout(){},clearTimeout(){},setInterval(){},clearInterval(){},console,Intl,Date,URL,URLSearchParams}
   page.window=page.self=page.globalThis=page
-  // Since v13.1.0 app.js uses cards.js from the same folder.
-  const cards=join(dirname(file),'cards.js'),helpers=existsSync(cards)?readFileSync(cards,'utf8')+'\n':''
+  // app.js uses cards.js (since v13.1.0) and home.js (since v13.2.0) from the same folder.
+  const helpers=['cards.js','home.js'].map(f=>join(dirname(file),f)).filter(f=>existsSync(f)).map(f=>readFileSync(f,'utf8')+'\n').join('')
   vm.runInNewContext(helpers+readFileSync(file,'utf8')+`\n;globalThis.api={S,${names.join(',')}}`,page)
   return page.api
 }

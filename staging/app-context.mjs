@@ -1,7 +1,7 @@
-// Loads cards.js and app.js without a browser, so their calculations can be tested with invented data.
+// Loads cards.js, home.js and app.js without a browser, so their calculations can be tested with invented data.
 import {readFileSync} from 'node:fs'
 import vm from 'node:vm'
-export function appContext(data,{today='2027-05-15',files=['cards.js','app.js']}={}){
+export function appContext(data,{today='2027-05-15',files=['cards.js','home.js','app.js']}={}){
   const none=()=>{},store={getItem:()=>null,setItem:none,removeItem:none},real=Date
   class Clock extends real{constructor(...a){super(...(a.length?a:[`${today}T12:00:00`]))}static now(){return +new real(`${today}T12:00:00`)}}
   const world={console,Date:Clock,localStorage:store,sessionStorage:store,crypto:globalThis.crypto,TextEncoder,URLSearchParams,setTimeout,navigator:{},history:{pushState:none,go:none},
