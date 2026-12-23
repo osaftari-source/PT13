@@ -116,6 +116,7 @@ select option,select optgroup{background:var(--solid);color:var(--ink)}
 /* ---------- Home and its detail pages ---------- */
 .look button.hero,.look button.card,.shortcuts button,.list-row,.alert-open,.stack-card{font-family:inherit;text-align:left;color:var(--ink);cursor:pointer}
 .home-hero{display:block;width:100%}.home-hero>button{width:100%;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.home-hero>button:focus-visible{outline:2px solid var(--ink);outline-offset:2px;border-radius:6px}
 .home-own{position:relative;display:block}.home-own>span{display:block}.home-own>.ui-svg{position:absolute;right:0;top:50%;width:16px;height:16px;margin-top:-8px;color:var(--ink-3)}
 .look .home-hero .metric-label{margin:0}
 .home-growth{margin-top:2px}

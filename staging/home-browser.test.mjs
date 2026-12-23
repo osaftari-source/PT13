@@ -2,7 +2,7 @@
 // Home, the menu, the detail pages and the card stacks in Chromium, against apps-script.gs on a simulated Google Sheet. Invented amounts.
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {world,homeSheet} from './home-world.mjs'
+import {world,homeSheet,focusShare} from './home-world.mjs'
 const old=process.argv[2]
 let count=0;const test=async(name,run)=>{try{await run()}catch(e){console.log('FAIL',name);throw e}count++;console.log('ok',name)}
 const text=async(p,s)=>(await p.locator(s).first().innerText()).replace(/\s+/g,' ').trim(),at=p=>p.evaluate(()=>[S.page,S.cardView?.id||S.cardView?.type||'',S.report?'report':'',S.cardStack?.length||0].join('|'))
@@ -33,6 +33,16 @@ await test('What I own opens Dashboard, the forecast under it opens Portfolio, b
   for(const [button,page] of [['.home-own','dashboard'],['.home-forecast','portfolio']]){await p.evaluate(()=>{S.month='2027-04'});await go(p,'home');await p.click(button);assert.equal(await at(p),page+'|||1');assert.equal(await p.evaluate(()=>S.month),'2027-05');await p.goBack();await p.waitForFunction(()=>S.page==='home');assert.equal(await at(p),'home|||0')}
   await p.focus('.home-own');await p.keyboard.press('Enter');assert.equal(await at(p),'dashboard|||1');await p.goBack()
   const r=await p.evaluate(()=>{const [a,b]=['.home-own','.home-forecast'].map(s=>q(s).getBoundingClientRect());return[a.height>=44,b.height>=44,a.bottom<=b.top]});assert.deepEqual(r,[true,true,true])
+})
+await test('What I own and the forecast: visible focus, light and dark, and each announced with its own text',async()=>{
+  for(const scheme of ['light','dark']){const d=await w.open(390,{scheme});for(const s of ['.home-own','.home-forecast']){const share=await focusShare(d,s);assert.ok(share>.6,`${s} ${scheme} ${share.toFixed(2)}`)}
+    const names=await d.evaluate(()=>[q('.home-own'),q('.home-forecast')].map(b=>[b.getAttribute('aria-label'),b.textContent]));assert.deepEqual(names.map(x=>x[0]),[null,null]);assert.match(names[0][1],/^What I ownRp .* this year$/);assert.match(names[1][1],/^End of May 2027, forecast Rp [\d.]+M$/);await d.context().close()}
+})
+await test('a long total and a loss fit beside the arrow at 360 px',async()=>{
+  const d=await w.open(360,{change:"for(const r of S.data.portfolioSnapshots)r.amount=n(r.amount)*(r.reporting_month==='2026-12'?99999:9999)"});const r=await d.evaluate(()=>{const a=q('.home-own .ui-svg').getBoundingClientRect(),range=document.createRange();range.selectNodeContents(q('.home-own .hero-value'));return{text:q('.home-own').innerText,clear:range.getBoundingClientRect().right<=a.left,over:document.documentElement.scrollWidth-innerWidth}});assert.match(r.text,/Down Rp/);assert.deepEqual([r.clear,r.over],[true,0],JSON.stringify(r));await d.context().close()
+})
+if(old)await test('Home shows the same amounts as the version before, also with hidden values',async()=>{
+  for(const [width,list] of [[390,['.home-hero .hero-value','.home-growth','.home-forecast']],[1280,['.desk-own','#deskSide']]]){const pages=await Promise.all(['.',old].map(async root=>{const f=await world({root}),d=await f.open(width),out=[];for(const masked of [false,true])out.push(await d.evaluate(([masked,list])=>{S.masked=masked;renderApp();return list.map(s=>q(s).innerText)},[masked,list]));await f.close();return out}));assert.deepEqual(pages[0],pages[1]);assert.match(pages[0][0][0],/Rp \d/)}
 })
 await test('Home, Credit cards, a card and back again; a tab clears the steps',async()=>{
   await go(p,'home');await p.click('.link-btn[data-open="cards"]');const last=p.locator('#page [data-card-open="cc_two"], #page [data-card-view="cc_two"]').first();await last.click();assert.equal(await at(p),'cards|cc_two||2')
