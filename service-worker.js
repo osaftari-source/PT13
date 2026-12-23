@@ -1,16 +1,20 @@
-/* PortOS Service Worker — OS v13.1.1 Monthly Financial Command Centre */
-const CACHE = 'portos-os-v13-1-1';
+/* PortOS Service Worker — OS v13.2.0 Monthly Financial Command Centre */
+const CACHE = 'portos-os-v13-2-0';
 const CORE = [
   './',
   './index.html',
-  './styles.css?v=13.1.1',
-  './cards.js?v=13.1.1',
-  './app.js?v=13.1.1',
-  './manifest.json?v=13.1.1',
+  './styles.css?v=13.2.0',
+  './look.css?v=13.2.0',
+  './cards.js?v=13.2.0',
+  './home.js?v=13.2.0',
+  './app.js?v=13.2.0',
+  './manifest.json?v=13.2.0',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-192.png',
-  './icons/icon-maskable-512.png'
+  './icons/icon-maskable-512.png',
+  './icons/bank-bni.svg',
+  './icons/bank-bsi.svg'
 ];
 
 self.addEventListener('install', event => {

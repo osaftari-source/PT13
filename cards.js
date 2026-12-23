@@ -122,16 +122,25 @@ function touchesCardOpening(t){return key(t?.category_id)==='credit_card'&&!isCa
 const CARD_OPENING_WARNING='This card payment may have lowered an opening bill. If you change it, correct that card\'s opening bill too.';
 
 /* ---------- Pages ---------- */
-// S.cardView: {type:'cards'} or {type:'card',id}. Shown over the Dashboard; Back returns to the same place.
-function openCardView(view){S.cardStack=[...(S.cardStack||[]),{view:S.cardView||null,y:window.scrollY}];S.cardView=view;history.pushState({portosCards:true},'');renderApp();window.scrollTo({top:0,left:0,behavior:'instant'})}
-function closeCardView(){const last=(S.cardStack||[]).pop();if(!last)return;S.cardView=last.view;closeModal();renderApp();window.scrollTo({top:last.y,left:0,behavior:'instant'})}
+// S.cardView: {type:'cards'} or {type:'card',id}, shown over the page it was opened from.
+// Each step remembers the page, the card view and the scroll position; Back returns to the same place.
+function showPage(page,view=null){S.page=page;S.cardView=view||(page==='cards'?{type:'cards'}:null);if(page==='transactions')S.txnPage=0;renderApp();window.scrollTo({top:0,left:0,behavior:'instant'})}
+function openStep(page,{view=null,month=''}={}){S.cardStack=[...(S.cardStack||[]),{page:S.page,view:S.cardView||null,y:window.scrollY}];history.pushState({portosStep:true},'');if(month)S.month=month;showPage(page,view)}
+function openCardView(view){openStep(S.page,{view})}
+function closeStep(){
+  if(!(S.cardStack||[]).length)return;
+  // The report lies on top of the step, so it closes first and the step gets its place in the history back.
+  if(S.report){history.pushState({portosStep:true},'');closeMonthlyReport();return}
+  const last=S.cardStack.pop();S.page=last.page;S.cardView=last.view;closeModal();renderApp();window.scrollTo({top:last.y,left:0,behavior:'instant'});
+}
 function resetCardView(){const depth=(S.cardStack||[]).length;S.cardStack=[];S.cardView=null;if(depth)history.go(-depth)}
-window.addEventListener('popstate',closeCardView);
+// A page chosen in the side menu has no step. On a narrow screen its Back goes to All, where it is listed.
+function goBack(){if((S.cardStack||[]).length)history.back();else navigateToPage('all')}
+window.addEventListener('popstate',closeStep);
 function cardViewTitle(){return !S.cardView?'':S.cardView.type==='card'?displayAcc(S.cardView.id):'Credit cards'}
 
 const cardLine=(label,value,sub='',cls='')=>`<div class="row"><div class="row-label">${label}${sub?`<div class="row-sub">${sub}</div>`:''}</div><div class="row-val ${cls}">${value}</div></div>`;
 const cardEstimateText=value=>value<0?`${money(-value)} in your favour`:money(value);
-const cardBack=label=>`<div class="page-header page-context"><button type="button" class="small-btn card-back" data-card-back>${uiIcon('chevronLeft')} ${label}</button></div>`;
 function cardLimitHtml(month){
   const l=cardLimit(month);
   if(!l)return `<p class="card-note">No limit set for extra purchases.</p>`;
@@ -151,7 +160,7 @@ function renderCards(){
     if(!state)return `<button type="button" class="card card-open" data-card-open="${esc(id)}"><div class="card-open-head"><span class="card-name">${esc(displayAcc(id))}</span>${uiIcon('chevronRight')}</div><p class="card-note">Not started</p></button>`;
     return `<button type="button" class="card card-open" data-card-open="${esc(id)}"><div class="card-open-head"><span class="card-name">${esc(displayAcc(id))}</span>${uiIcon('chevronRight')}</div><span class="metric-value">${money(cardSpending(month,[id]).spent)}</span><p class="card-note">Next bill, estimated ${cardEstimateText(state.estimate)}${state.billMissing?' · Bill not entered yet':''}</p></button>`;
   };
-  $('page').innerHTML=`${cardBack('Dashboard')}<div class="card card-summary"><div class="metric-label">Spent this month · ${esc(monthLabel(month))}</div><div class="metric-value">${money(total.spent)}</div>${cardLimitHtml(month)}${cardLine('Extras','<span>'+money(total.extras)+'</span>','Count towards the limit')}${cardLine('Base charges',money(total.base),'Instalments, subscriptions and fees')}${startsNow?'<p class="card-note">This month counts purchases made after each card\'s opening bill.</p>':''}<div class="inline-actions"><button type="button" class="small-btn card-tap" id="cardLimitEdit">${cardLimit(month)?'Change limit':'Set limit'}</button></div></div><div class="card-tiles">${ids.map(tile).join('')}</div>`;
+  $('page').innerHTML=`<div class="card card-summary"><div class="metric-label">Spent this month · ${esc(monthLabel(month))}</div><div class="metric-value">${money(total.spent)}</div>${cardLimitHtml(month)}${cardLine('Extras','<span>'+money(total.extras)+'</span>','Count towards the limit')}${cardLine('Base charges',money(total.base),'Instalments, subscriptions and fees')}${startsNow?'<p class="card-note">This month counts purchases made after each card\'s opening bill.</p>':''}<div class="inline-actions"><button type="button" class="small-btn card-tap" id="cardLimitEdit">${cardLimit(month)?'Change limit':'Set limit'}</button></div></div><div class="card-tiles">${ids.map(tile).join('')}</div>`;
   $('cardLimitEdit').onclick=openCardLimit;
 }
 function cardBaseRow(item){
@@ -162,15 +171,14 @@ function cardBaseRow(item){
 function renderCard(){
   const id=S.cardView.id,month=currentAnalysisMonth(),s=cardState(id);
   if(!s){
-    $('page').innerHTML=`${cardBack('Credit cards')}<div class="card"><h3>Not started</h3><p class="card-note">Enter this card's last bill to start. Purchases are recorded from the day after it.</p><div class="inline-actions"><button type="button" class="btn btn-primary" id="cardStart">Enter the opening bill</button></div></div>`;
+    $('page').innerHTML=`<div class="card"><h3>Not started</h3><p class="card-note">Enter this card's last bill to start. Purchases are recorded from the day after it.</p><div class="inline-actions"><button type="button" class="btn btn-primary" id="cardStart">Enter the opening bill</button></div></div>`;
     $('cardStart').onclick=()=>openOpeningBill(id);return;
   }
   const spent=cardSpending(month,[id]),items=cardBaseItems(id),monthly=items.filter(i=>key(i.kind)!=='yearly'),yearly=items.filter(i=>key(i.kind)==='yearly'),bills=cardBills(id).slice().reverse();
   const since=[...s.charges,...s.payments].sort((a,b)=>String(b.transaction_date).localeCompare(String(a.transaction_date))||String(b.created_timestamp).localeCompare(String(a.created_timestamp)));
   const expiring=items.filter(i=>i.end_month&&String(i.end_month).slice(0,7)<month);
   const carriedSub=s.owed>0&&!s.carried?'Paying the last bill in full':s.mode==='minimum'&&s.owed>0?(s.minimumLeft?`After the ${money(s.minimumLeft)} left of the minimum`:'The minimum is paid'):'';
-  $('page').innerHTML=`${cardBack('Credit cards')}
-  ${s.late?`<div class="alert bad">${uiIcon('alert')}<span>The minimum of the ${esc(cardDateLabel(s.bill.bill_date))} bill is not fully paid. ${s.lateFee?`The bank may add a late fee of about ${money(s.lateFee)}.`:'The bank may add a late fee.'}</span></div>`:''}
+  $('page').innerHTML=`${s.late?`<div class="alert bad">${uiIcon('alert')}<span>The minimum of the ${esc(cardDateLabel(s.bill.bill_date))} bill is not fully paid. ${s.lateFee?`The bank may add a late fee of about ${money(s.lateFee)}.`:'The bank may add a late fee.'}</span></div>`:''}
   <div class="card card-summary"><div class="metric-label">Spent this month · ${esc(monthLabel(month))}</div><div class="metric-value">${money(spent.spent)}</div>${cardLine('Extras',money(spent.extras))}${cardLine('Base charges',money(spent.base))}${spent.unaccounted?cardLine('Unaccounted, included in extras',`${unaccountedText(spent.unaccounted).replace('Unaccounted ','')}`,'Difference between the bill and what is recorded'):''}${s.expectedTotal?cardLine('Base still to come',money(s.expectedTotal),`Before the next bill: ${s.expected.map(i=>esc(i.display_name)).join(', ')}`):''}
   <div class="inline-actions"><button type="button" class="btn btn-primary" id="cardBuy">Add purchase</button><button type="button" class="btn btn-secondary" id="cardRefund">Add refund</button></div></div>
   <div class="section-title">Next bill, estimated <span>${esc(cardDateLabel(s.next))}</span></div>
@@ -192,9 +200,9 @@ function renderCard(){
   bindDashboardRecent();
 }
 function renderCardView(){
-  if(!cardMenuAvailable()||(S.cardView.type==='card'&&!cardAccounts().includes(key(S.cardView.id)))){resetCardView();renderTopbar();renderDashboard();return}
+  if(!cardMenuAvailable()||(S.cardView.type==='card'&&!cardAccounts().includes(key(S.cardView.id)))){resetCardView();if(S.page==='cards')S.page='home';renderNav();renderTopbar();renderPage();return}
   if(S.cardView.type==='card')renderCard();else renderCards();
-  qa('[data-card-back]').forEach(b=>b.onclick=()=>history.back());bindCardOpen();
+  bindCardOpen();groupSections();
 }
 function bindCardOpen(){qa('[data-card-open]').forEach(b=>b.onclick=()=>openCardView(b.dataset.cardOpen?{type:'card',id:b.dataset.cardOpen}:{type:'cards'}))}
 
