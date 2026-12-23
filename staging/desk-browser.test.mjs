@@ -90,6 +90,9 @@ await part('pages',async()=>{
     await go(phone,'home');await go(p,'home');const own=await phone.locator('.home-hero .hero-value').innerText();assert.equal(await p.locator('.desk-own .hero-value').innerText(),own);assert.equal(await p.locator('.budget-card[data-open="budgets"] b').first().innerText(),await phone.locator('.budget-card[data-open="budgets"] b').first().innerText())
     const wide=await text(p);for(const v of await phone.evaluate(()=>qa('.stack-card b').map(e=>e.firstChild.data)))assert.ok(wide.includes(v),v)
   })
+  await test('What I own on Home opens Dashboard; Full forecast opens Total and cash',async()=>{
+    for(const [button,page] of [['.desk-own','dashboard'],['.desk-hero .link-btn','portfolio']]){await go(p,'home');await p.click(button);assert.equal(await at(p),page+'||1');await p.goBack();assert.equal(await at(p),'home||0')}
+  })
   await test('table rows add up to their totals',async()=>{
     const r=await p.evaluate(()=>{const b=leftToSpend(S.month),d=dashboardInstitutionSummaryData(S.month),sum=(l,f)=>l.reduce((s,x)=>s+f(x),0);return[[sum(b.budgets,x=>x.left),b.left],[sum(d.groups,g=>n(g.subtotal)),d.total],[sum(cashMovement(S.month),x=>x.balance),sum(cashStackItems(S.month),x=>x.amount)]]});for(const [a,b] of r)assert.ok(Math.abs(a-b)<1,`${a} ${b}`)
     await go(p,'budgets');assert.equal(await p.locator('.budget-table tbody tr:not(.group)').count(),await p.evaluate(()=>leftToSpend(S.month).budgets.length))

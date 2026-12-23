@@ -1,4 +1,4 @@
-/* PortOS look · OS v13.3.0. Loaded after styles.css. Appearance only: nothing is hidden here.
+/* PortOS look · OS v13.3.1. Loaded after styles.css. Appearance only: nothing is hidden here.
    One glass look for the whole app: soft color behind everything, clear panels on top.
    Text 28, 20, 15, 13 and 12 px (16 px in form fields). Spacing in steps of 4.
    Only the bars, the stacks of cards and the forms blur what is behind them.
@@ -115,10 +115,11 @@ select option,select optgroup{background:var(--solid);color:var(--ink)}
 
 /* ---------- Home and its detail pages ---------- */
 .look button.hero,.look button.card,.shortcuts button,.list-row,.alert-open,.stack-card{font-family:inherit;text-align:left;color:var(--ink);cursor:pointer}
-.home-hero{display:block;width:100%}.home-hero>span{display:block}
+.home-hero{display:block;width:100%}.home-hero>button{width:100%;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.home-own{position:relative;display:block}.home-own>span{display:block}.home-own>.ui-svg{position:absolute;right:0;top:50%;width:16px;height:16px;margin-top:-8px;color:var(--ink-3)}
 .look .home-hero .metric-label{margin:0}
 .home-growth{margin-top:2px}
-.home-hero .home-forecast{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line-strong);color:var(--stack-sub)}
+.home-hero .home-forecast{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:44px;margin:12px 0 -12px;border-top:1px solid var(--line-strong);color:var(--stack-sub)}
 .home-forecast .ui-svg,.list-row>.ui-svg,.budget-head>.ui-svg,.alert-open>.ui-svg:last-child{flex:0 0 16px;width:16px;height:16px;color:var(--ink-3)}
 .shortcuts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
 .shortcuts button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:52px;padding:6px 2px;border:1px solid var(--card-edge);border-radius:14px;background:var(--surface);box-shadow:var(--card-shadow);color:var(--ink-2);font:500 12px/16px var(--font);text-align:center}
