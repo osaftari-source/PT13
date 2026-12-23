@@ -1,4 +1,4 @@
-// Run from the PT13 root: NODE_PATH=$(npm root -g) node staging/home-browser.test.mjs [folder with v13.1.1, for the update test]
+// Run from the PT13 root: NODE_PATH=$(npm root -g) node staging/home-browser.test.mjs [folder with v13.2.0, for the update test]
 // Home, the menu, the detail pages and the card stacks in Chromium, against apps-script.gs on a simulated Google Sheet. Invented amounts.
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
@@ -21,7 +21,7 @@ await test('Home shows the same amounts as Dashboard, Portfolio, Credit cards an
   assert.ok(home.own.startsWith('Rp ')&&home.accounts.length===3&&home.cards.length===3)
 })
 await test('every entry under All opens, and Back returns to All at the same height',async()=>{
-  await go(p,'all');const entries=await p.evaluate(()=>qa('.list-row').map(e=>e.dataset.open));assert.equal(entries.length,10)
+  await go(p,'all');const entries=await p.evaluate(()=>qa('.list-row').map(e=>e.dataset.open));assert.equal(entries.length,13)
   for(const id of entries){
     await p.evaluate(()=>window.scrollTo(0,120));const y=await p.evaluate(()=>scrollY);await p.evaluate(id=>q(`.list-row[data-open="${id}"]`).click(),id)
     if(id==='report'){assert.ok(await p.locator('#fullReport').isVisible());await p.evaluate(()=>closeModal());continue}
@@ -72,28 +72,28 @@ await test('edit and delete from Transactions: saved, the page stays',async()=>{
   const n=w.requests.length;await p.click('[data-delete="t2"]');await p.waitForFunction(()=>said.some(m=>/deleted/i.test(m)));sent=w.requests.slice(n).filter(r=>!/^get/.test(r.action));assert.deepEqual(sent.map(r=>r.action),['deleteTransaction']);assert.equal(await at(p),'transactions|||0')
 })
 await test('hidden values: no amounts, no bars and no words about them, on every new page',async()=>{
-  await p.evaluate(()=>{S.masked=true});for(const page of ['home','cash','budgets','investments','cards']){await go(p,page);const r=await p.evaluate(()=>({text:$('page').innerText+qa('[aria-label]').map(e=>e.getAttribute('aria-label')).join(' '),bars:qa('.budget-bar').length}));assert.equal(r.bars,0);assert.doesNotMatch(r.text,/Rp \d|Almost used|Over by|\bUp\b|\bDown\b|\d%/,page)}
+  await p.evaluate(()=>{S.masked=true});for(const page of ['home','cash','budgets','investments','cards','owed','deploy','analysis']){await go(p,page);const r=await p.evaluate(()=>({text:$('page').innerText+qa('[aria-label]').map(e=>e.getAttribute('aria-label')).join(' '),bars:qa('.budget-bar').length}));assert.equal(r.bars,0);assert.doesNotMatch(r.text,/Rp \d|Almost used|Over by|\bUp\b|\bDown\b|\d%/,page)}
   await p.evaluate(()=>{S.masked=false});await go(p,'home')
 })
 await test('side menu: every entry opens and is the only one marked',async()=>{
-  const d=await w.open(1280),ids=await d.evaluate(()=>qa('#sidebar [data-page]').map(b=>b.dataset.page));assert.equal(ids.length,11)
+  const d=await w.open(1280),ids=await d.evaluate(()=>qa('#sidebar [data-page]').map(b=>b.dataset.page));assert.equal(ids.length,14)
   for(const id of ids){await d.click(`#sidebar [data-page="${id}"]`);if(id==='report'){assert.ok(await d.locator('#fullReport').isVisible());await d.evaluate(()=>closeModal());continue}assert.deepEqual(await d.evaluate(()=>qa('#sidebar [aria-current]').map(b=>b.dataset.page)),[id]);assert.ok((await d.evaluate(()=>$('page').innerText.length))>40)}
-  await go(d,'home');await d.click('[data-stack="cards"] .front');assert.deepEqual(await d.evaluate(()=>qa('#sidebar [aria-current]').map(b=>b.dataset.page)),['cards']);await d.context().close()
+  await go(d,'home');await d.click('.tile[data-card-open]');assert.deepEqual(await d.evaluate(()=>qa('#sidebar [aria-current]').map(b=>b.dataset.page)),['cards']);await d.context().close()
 })
-await test('two columns from 980 px; resizing keeps the page, the open form and what was typed',async()=>{
-  const d=await w.open(1280);assert.equal(await d.locator('.part-column').count(),2);const names=()=>d.evaluate(()=>qa('#page .section-title').map(e=>e.firstChild.data)),wide=await names()
-  await d.click('#homeSpend');await d.fill('[name=amount]','4321');await d.setViewportSize({width:700,height:850});await d.waitForFunction(()=>!q('.part-column'));assert.equal(await d.inputValue('[name=amount]'),'4321');assert.equal(await d.evaluate(()=>document.activeElement.name),'amount')
-  assert.deepEqual(await names(),['Left to spend','Cash accounts','Investments','Credit cards','Alerts']);await d.setViewportSize({width:1280,height:850});await d.waitForFunction(()=>qa('.part-column').length===2);assert.equal(await d.inputValue('[name=amount]'),'4321');assert.deepEqual(await names(),wide);assert.equal(await at(d),'home|||0')
+await test('the wide layout from 980 px; resizing keeps the page, the open form and what was typed',async()=>{
+  const d=await w.open(1280);assert.equal(await d.locator('.desk-hero').count(),1);const names=()=>d.evaluate(()=>qa('#page .section-title').map(e=>e.firstChild.data)),wide=await names()
+  await d.click('#homeSpend');await d.fill('[name=amount]','4321');await d.setViewportSize({width:700,height:850});await d.waitForFunction(()=>!q('.desk-hero'));assert.equal(await d.inputValue('[name=amount]'),'4321');assert.equal(await d.evaluate(()=>document.activeElement.name),'amount')
+  assert.deepEqual(await names(),['Left to spend','Cash accounts','Investments','Credit cards','Alerts']);await d.setViewportSize({width:1280,height:850});await d.waitForFunction(()=>!!q('.desk-hero'));assert.equal(await d.inputValue('[name=amount]'),'4321');assert.deepEqual(await names(),wide);assert.equal(await at(d),'home|||0')
   await go(d,'investments');await d.setViewportSize({width:700,height:850});assert.equal(await d.locator('#backBtn').isVisible(),true);await d.click('#backBtn');assert.equal(await at(d),'all|||0');await d.context().close()
 })
 await test('text from the Sheet is shown as text on every new page',async()=>{
   const bad='<img src=x onerror=window.hacked=1>"\'&';const d=await w.open(390,{change:`const bad=${JSON.stringify(bad)};for(const a of S.data.accounts||S.data.config.accounts){a.display_name+=bad;a.institution=a.account_type==='credit_card'?a.institution+bad:a.institution}for(const list of [S.data.instruments||S.data.config.instruments,S.data.categories||S.data.config.categories])for(const x of list){x.display_name+=bad;if(x.institution)x.institution+=bad}`})
-  let seen=0;for(const page of ['home','transactions','budgets','cash','investments','cards','all']){await go(d,page);const r=await d.evaluate(()=>[document.querySelectorAll('img[src="x"]').length,window.hacked||0,$('page').innerText.includes('<img src=x')]);assert.deepEqual(r.slice(0,2),[0,0],page);seen+=r[2]}
+  let seen=0;for(const page of ['home','transactions','budgets','cash','investments','cards','owed','analysis','all']){await go(d,page);const r=await d.evaluate(()=>[document.querySelectorAll('img[src="x"]').length,window.hacked||0,$('page').innerText.includes('<img src=x')]);assert.deepEqual(r.slice(0,2),[0,0],page);seen+=r[2]}
   assert.ok(seen>=5);await d.context().close()
 })
 await test('no overflow with long names and very large amounts',async()=>{
   const d=await w.open(360,{change:"for(const x of [...(S.data.accounts||S.data.config.accounts),...(S.data.instruments||S.data.config.instruments),...(S.data.categories||S.data.config.categories)])x.display_name='Demo '+'Verylongnamewithoutspaces'.repeat(3);S.data.transactions.forEach(t=>t.amount=n(t.amount)*98765)"})
-  for(const page of ['home','transactions','budgets','cash','investments','cards']){await go(d,page);assert.equal(await d.evaluate(()=>document.documentElement.scrollWidth-innerWidth),0,page)}await d.context().close()
+  for(const page of ['home','transactions','budgets','cash','investments','cards','owed','deploy','analysis']){await go(d,page);assert.equal(await d.evaluate(()=>document.documentElement.scrollWidth-innerWidth),0,page)}await d.context().close()
 })
 await test('reduced transparency and reduced motion; no color-mix and no blur',async()=>{
   const d=await w.open(390),c=await d.context().newCDPSession(d);await c.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-transparency',value:'reduce'},{name:'prefers-reduced-motion',value:'reduce'}]});await d.waitForTimeout(300)
@@ -106,12 +106,12 @@ await test('reduced transparency and reduced motion; no color-mix and no blur',a
   await e.context().close()
 })
 await test('one version everywhere, and every file it needs is kept for offline',async()=>{
-  const html=readFileSync('index.html','utf8'),worker=readFileSync('service-worker.js','utf8');assert.match(worker,/CACHE = 'portos-os-v13-2-0'/);for(const file of ['styles.css','look.css','cards.js','home.js','app.js']){assert.ok(html.includes(`${file}?v=13.2.0`),file);assert.ok(worker.includes(`./${file}?v=13.2.0`),file)}
-  assert.equal([...(html+worker).matchAll(/\?v=([\d.]+)/g)].filter(m=>m[1]!=='13.2.0').length,0);assert.match(await p.evaluate(()=>APP_VERSION),/13\.2\.0/)
+  const html=readFileSync('index.html','utf8'),worker=readFileSync('service-worker.js','utf8');assert.match(worker,/CACHE = 'portos-os-v13-3-0'/);for(const file of ['styles.css','look.css','desk.css','cards.js','home.js','desk.js','app.js']){assert.ok(html.includes(`${file}?v=13.3.0`),file);assert.ok(worker.includes(`./${file}?v=13.3.0`),file)}
+  assert.equal([...(html+worker).matchAll(/\?v=([\d.]+)/g)].filter(m=>m[1]!=='13.3.0').length,0);assert.match(await p.evaluate(()=>APP_VERSION),/13\.3\.0/)
 })
 assert.deepEqual(w.problems,[]);await w.close()
 
-const edge=async(name,change,run,width=390)=>test(name,async()=>{const tables=homeSheet();change(tables);const e=await world({tables}),d=await e.open(width);await run(d);for(const page of ['home','all','transactions','cash','budgets','investments']){await go(d,page);assert.doesNotMatch(await d.evaluate(()=>$('page').innerText),/NaN|undefined|Infinity|null/,page);assert.ok(await d.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),page)}assert.deepEqual(e.problems,[]);await e.close()})
+const edge=async(name,change,run,width=390)=>test(name,async()=>{const tables=homeSheet();change(tables);const e=await world({tables}),d=await e.open(width);await run(d);for(const page of ['home','all','transactions','cash','budgets','investments','owed','deploy','analysis']){await go(d,page);assert.doesNotMatch(await d.evaluate(()=>$('page').innerText),/NaN|undefined|Infinity|null/,page);assert.ok(await d.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),page)}assert.deepEqual(e.problems,[]);await e.close()})
 const only=t=>{t.length=1}
 await edge('no cards started',t=>{only(t.Card_Bills);only(t.Card_Base)},async d=>{assert.match(await d.evaluate(()=>$('page').innerText),/No card started yet/);assert.equal(await d.locator('[data-stack="cards"]').count(),0)})
 await edge('no snapshot, no transactions and no plan yet',t=>{only(t.Portfolio_Snapshots);only(t.Workbook);only(t.Monthly_Plan)},async d=>assert.match(await d.evaluate(()=>$('page').innerText),/Waiting for the first month-end snapshot/))
@@ -124,11 +124,11 @@ await test('an older script without the card menu: no card entries anywhere',asy
 await test('offline after one visit'+(old?', and the update from the version before':''),async()=>{
   const e=await world(),c=await e.browser.newContext({viewport:{width:390,height:850}});if(old)e.serve(old)
   const d=await c.newPage();await d.goto(e.origin+'/index.html');await d.waitForTimeout(2000);await d.waitForFunction(()=>document.readyState==='complete'&&!!navigator.serviceWorker.controller) // The first visit reloads itself once, as before.
-  if(old){assert.match(await d.evaluate(()=>APP_VERSION),/13\.1\.1/);e.serve('.')
+  if(old){assert.match(await d.evaluate(()=>APP_VERSION),/13\.2\.0/);e.serve('.')
     // The same steps as in Settings: Check for updates, then Update now. The page then reloads itself.
     await d.evaluate(()=>{checkForAppUpdate()});await d.waitForFunction(()=>S.updateAvailable&&!!portosWaitingWorker);await d.evaluate(()=>applyPortosUpdate()).catch(()=>{})
-    await d.waitForFunction(()=>APP_VERSION.includes('13.2.0'),null,{timeout:10000});await d.waitForTimeout(500)
+    await d.waitForFunction(()=>APP_VERSION.includes('13.3.0'),null,{timeout:10000});await d.waitForTimeout(500)
   }
-  assert.deepEqual(await d.evaluate(()=>caches.keys()),['portos-os-v13-2-0']);await c.setOffline(true);await d.reload();assert.match(await d.evaluate(()=>APP_VERSION),/13\.2\.0/);assert.equal(await d.evaluate(async()=>typeof renderHome+(await fetch('icons/bank-bni.svg')).status),'function200');await e.close()
+  assert.deepEqual(await d.evaluate(()=>caches.keys()),['portos-os-v13-3-0']);await c.setOffline(true);await d.reload();assert.match(await d.evaluate(()=>APP_VERSION),/13\.3\.0/);assert.equal(await d.evaluate(async()=>typeof renderHome+(await fetch('icons/bank-bni.svg')).status),'function200');await e.close()
 })
 console.log(`${count} browser tests passed`)

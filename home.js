@@ -4,17 +4,18 @@
 
 /* ---------- Menu ---------- */
 const HOME_TABS=[['home','dashboard','Home'],['transactions','receivable','Transactions'],['all','menu','All']];
-const MONTH_PAGES=['transactions','budgets','cash','monthly','portfolio'];
-// [page, name, what it is for]. 'report' opens the report choice instead of a page.
+const MONTH_PAGES=['transactions','budgets','cash','owed','monthly','analysis','portfolio'];
+// [page, name, what it is for, name on a wide screen]. 'report' opens the report choice instead of a page.
 function menuGroups(){
   return [
-    ['Now',[['transactions','Transactions','Search, edit and delete'],['cash','Cash accounts','Balances and reconciliation'],['budgets','Budgets','What is left in each budget'],...(cardMenuAvailable()?[['cards','Credit cards','Spending, limit and bills']]:[])]],
-    ['Looking back',[['monthly','Monthly','Figures, reconciliation and analysis'],['report','Monthly report','Full or focused, as PDF']]],
-    ['Looking ahead',[['portfolio','Portfolio','Holdings, forecast and month-end snapshot'],['investments','Investments','Each one, and everything by institution']]],
+    ['Ongoing',[['transactions','Transactions','Search, edit and delete'],['cash','Cash accounts','Balances and reconciliation'],['budgets','Budgets','What is left in each budget'],...(cardMenuAvailable()?[['cards','Credit cards','Spending, limit and bills']]:[]),['investments','Investments','Each one, and everything by institution'],['owed','People who owe you','Loans and shared bills']]],
+    ['Forecasts',[['portfolio','Portfolio','Holdings, forecast and month-end snapshot','Total and cash'],['deploy','Available to deploy','What you can invest now']]],
+    ['Records',[['monthly','Monthly','Figures, reconciliation and analysis','Monthly figures'],['analysis','Spending analysis','Where the money went'],['report','Monthly report','Full or focused, as PDF']]],
     ['App',[['dashboard','Dashboard','The daily position on one page'],['settings','Settings','Sync, PIN, theme and updates']]]
   ];
 }
-function pageTitle(page){return page==='home'?'PortOS':page==='all'?'All':menuGroups().flatMap(g=>g[1]).find(e=>e[0]===page)?.[1]||'PortOS'}
+const entryName=e=>wideScreen.matches&&e[3]||e[1];
+function pageTitle(page){if(page==='home')return 'PortOS';if(page==='all')return 'All';const entry=menuGroups().flatMap(g=>g[1]).find(e=>e[0]===page);return entry?entryName(entry):'PortOS'}
 // The tab where the steps started. A page that is not a tab belongs to All.
 function currentTab(){const page=(S.cardStack?.[0]||S).page;return HOME_TABS.some(t=>t[0]===page)?page:'all'}
 function openReportFromMenu(){if(reportMonthIsFuture(S.month))S.month=currentAnalysisMonth();openReportSetup()}
@@ -132,10 +133,10 @@ const homeRow=(open,label,sub,value='',cls='')=>`<button type="button" class="li
 function bindOpen(){qa('[data-open]').forEach(b=>b.onclick=()=>b.dataset.open==='report'?openReportFromMenu():openStep(b.dataset.open,{month:'monthNow' in b.dataset?currentAnalysisMonth():''}))}
 
 function homeBudgetHtml(month){
-  const b=leftToSpend(month),name=new Date(`${month}-01T00:00:00`).toLocaleDateString('en-GB',{month:'long'}),days=isCurrentMonth(month)?cardLastDay(month)-localDateParts(new Date()).day:0;
-  const outside=b.outside?`<small>${compact(b.outside)} more was spent outside the monthly budgets.</small>`:'';
+  const b=leftToSpend(month),name=new Date(`${month}-01T00:00:00`).toLocaleDateString('en-GB',{month:'long'}),now=isCurrentMonth(month),days=now?cardLastDay(month)-localDateParts(new Date()).day:0;
+  const outside=!b.outside?'':`<small>${b.outside<0&&!S.masked?'More came back than was spent':`${compact(b.outside)} more was spent`} outside the monthly budgets.</small>`;
   if(!b.comparison||!b.budgets.length)return `<button type="button" class="card budget-card" data-open="budgets" data-month-now><span class="budget-head"><span>${name}<small>${b.comparison?'No monthly budgets in the plan':'Spending only'}</small></span><b>${compact(b.consumption)} spent</b>${uiIcon('chevronRight')}</span></button>`;
-  return `<button type="button" class="card budget-card" data-open="budgets" data-month-now><span class="budget-head"><span>${name}${levelTag(b.spent,b.plan)}<small>${days?`${days} ${days===1?'day':'days'} left this month`:'Last day of the month'}</small></span><b class="${leftTone(b.left)}">${leftText(b.left)}</b>${uiIcon('chevronRight')}</span>${budgetBar(b.spent,b.plan,month)}<small>${compact(b.spent)} of ${compact(b.plan)} spent.${S.masked||!isCurrentMonth(month)?'':' The line marks today.'}</small>${outside}</button>`;
+  return `<button type="button" class="card budget-card" data-open="budgets" data-month-now><span class="budget-head"><span>${name}${levelTag(b.spent,b.plan)}${now?`<small>${days?`${days} ${days===1?'day':'days'} left this month`:'Last day of the month'}</small>`:''}</span><b class="${leftTone(b.left)}">${leftText(b.left)}</b>${uiIcon('chevronRight')}</span>${budgetBar(b.spent,b.plan,month)}<small>${compact(b.spent)} of ${compact(b.plan)} spent.${S.masked||!isCurrentMonth(month)?'':' The line marks today.'}</small>${outside}</button>`;
 }
 function homeCardsHtml(month){
   if(!cardMenuAvailable())return '';
@@ -144,12 +145,13 @@ function homeCardsHtml(month){
   const extras=limit?`<button type="button" class="card budget-card" data-card-open=""><span class="budget-head"><span>Extra purchases${levelTag(limit.used,limit.limit)}<small>All cards</small></span><b class="${leftTone(limit.left)}">${leftText(limit.left)}</b>${uiIcon('chevronRight')}</span>${budgetBar(limit.used,limit.limit,month)}<small>${compact(limit.used)} of ${compact(limit.limit)} limit used</small></button>`:`<div class="card list-card">${homeRow('data-card-open=""','Extra purchases','No limit set',compact(total.extras))}</div>`;
   return `${homeTitle('Credit cards','cards')}${extras}<div class="stack-total"><span>Spent this month<small>All cards, with base charges${toCome?`. ${compact(toCome)} still to come`:''}</small></span><strong>${compact(total.spent)}</strong></div>${stackHtml('cards','Credit cards',cardStackItems(month))}`;
 }
+const growthText=growth=>`${S.masked?'':growth<0?'Down ':'Up '}${compact(Math.abs(growth))} this year`;
 function renderHome(){
   const month=currentAnalysisMonth(),own=dashboardInstitutionSummaryData(month),growth=own.principalTotal-ytdStartValue(month.slice(0,4)),end=rowsTotal(portfolioRowsForSelectedMonth(month));
   const cash=cashStackItems(month),investments=own.groups.reduce((s,g)=>s+g.investmentSubtotal,0),alerts=dashboardAlertHtml(month),cards=cardAlerts(),cardsHtml=homeCardsHtml(month);
   const part=(side,html)=>html?`<section class="part" data-side="${side}">${html}</section>`:'';
   $('page').innerHTML=`<div class="parts">
-  ${part('left',`<button type="button" class="hero dashboard-portfolio-summary home-hero" data-open="portfolio" data-month-now><span class="metric-label">What I own</span><span class="hero-value">${compact(own.total)}</span><span class="home-growth">${S.masked?'':growth<0?'Down ':'Up '}${compact(Math.abs(growth))} this year</span><span class="home-forecast"><span>End of ${esc(monthLabel(month))}, forecast ${compact(end)}</span>${uiIcon('chevronRight')}</span></button>
+  ${part('left',`<button type="button" class="hero dashboard-portfolio-summary home-hero" data-open="portfolio" data-month-now><span class="metric-label">What I own</span><span class="hero-value">${compact(own.total)}</span><span class="home-growth">${growthText(growth)}</span><span class="home-forecast"><span>End of ${esc(monthLabel(month))}, forecast ${compact(end)}</span>${uiIcon('chevronRight')}</span></button>
   <div class="shortcuts"><button type="button" id="homeSpend">${uiIcon('expense')}Add spending</button><button type="button" id="homeTransfer">${uiIcon('transfer')}Transfer</button><button type="button" id="homeReport">${uiIcon('monthly')}Monthly report</button></div>`)}
   ${part('left',homeTitle('Left to spend','budgets','All budgets')+homeBudgetHtml(month))}
   ${part('right',homeTitle('Cash accounts','cash')+(cash.length?`<div class="stack-total"><span>Total</span><strong>${compact(cash.reduce((s,x)=>s+x.amount,0))}</strong></div>${stackHtml('cash','Cash accounts',cash)}`:'<div class="card empty">No cash accounts.</div>'))}
@@ -225,4 +227,3 @@ function arrangeParts(){
   }
   if(focused&&focused!==document.activeElement&&host.contains(focused))focused.focus({preventScroll:true});
 }
-wideScreen.addEventListener?.('change',()=>{if($('page'))arrangeParts()});

@@ -124,14 +124,14 @@ const CARD_OPENING_WARNING='This card payment may have lowered an opening bill. 
 /* ---------- Pages ---------- */
 // S.cardView: {type:'cards'} or {type:'card',id}, shown over the page it was opened from.
 // Each step remembers the page, the card view and the scroll position; Back returns to the same place.
-function showPage(page,view=null){S.page=page;S.cardView=view||(page==='cards'?{type:'cards'}:null);if(page==='transactions')S.txnPage=0;renderApp();window.scrollTo({top:0,left:0,behavior:'instant'})}
+function showPage(page,view=null){if(S.page!==page)S.txnPage=0;S.page=page;S.cardView=view||(page==='cards'?{type:'cards'}:null);if(page==='transactions')S.txnPage=0;renderApp();window.scrollTo({top:0,left:0,behavior:'instant'})}
 function openStep(page,{view=null,month=''}={}){S.cardStack=[...(S.cardStack||[]),{page:S.page,view:S.cardView||null,y:window.scrollY}];history.pushState({portosStep:true},'');if(month)S.month=month;showPage(page,view)}
 function openCardView(view){openStep(S.page,{view})}
 function closeStep(){
   if(!(S.cardStack||[]).length)return;
   // The report lies on top of the step, so it closes first and the step gets its place in the history back.
   if(S.report){history.pushState({portosStep:true},'');closeMonthlyReport();return}
-  const last=S.cardStack.pop();S.page=last.page;S.cardView=last.view;closeModal();renderApp();window.scrollTo({top:last.y,left:0,behavior:'instant'});
+  const last=S.cardStack.pop();if(S.page!==last.page)S.txnPage=0;S.page=last.page;S.cardView=last.view;closeModal();renderApp();window.scrollTo({top:last.y,left:0,behavior:'instant'});
 }
 function resetCardView(){const depth=(S.cardStack||[]).length;S.cardStack=[];S.cardView=null;if(depth)history.go(-depth)}
 // A page chosen in the side menu has no step. On a narrow screen its Back goes to All, where it is listed.
