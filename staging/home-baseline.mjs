@@ -1,18 +1,18 @@
-// Run from the PT13 root: NODE_PATH=$(npm root -g) node staging/home-baseline.mjs <folder with v13.1.1>
-// v13.2.0 is a change of presentation: apart from the listed functions, app.js and cards.js must be the same text as before,
+// Run from the PT13 root: NODE_PATH=$(npm root -g) node staging/home-baseline.mjs <folder with v13.2.0>
+// v13.3.0 is a change of presentation: apart from the listed functions, app.js and cards.js must be the same text as before,
 // and so must apps-script.gs and styles.css.
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {join} from 'node:path'
-const [,,base]=process.argv;assert(base,'give the folder with v13.1.1')
+const [,,base]=process.argv;assert(base,'give the folder with v13.2.0')
 const read=(dir,file)=>readFileSync(join(dir,file),'utf8')
 for(const file of ['apps-script.gs','styles.css'])assert.equal(read('.',file),read(base,file),file)
 // Top-level statements, by name. A statement runs until the next line that starts a new one.
 const parts=text=>{const out={};let name='start';for(const line of text.split('\n')){if(line.startsWith('//'))continue;const m=line.match(/^(?:async )?(?:function|const|let) ([\w$]+)/);if(m)name=m[1];out[name]=(out[name]||'')+line+'\n'}return out}
 const allowed={
-  'app.js':['start','APP_VERSION','PAGES','S','cssToken','clearLocal','navigateToPage','renderNav','renderTopbar','applyScenarioBanner','renderPage','dashboardHoldingBasis','dashboardPortfolioSummaryHtml',
-    'launchMonthlyReport','closeMonthlyReport','cashReconciliationHtml','renderMonthly','recentTransactionsHtml','redrawRecent','bindRecent'],
-  'cards.js':['CARD_OPENING_WARNING','showPage','openStep','openCardView','closeCardView','closeStep','resetCardView','goBack','cardBack','renderCards','renderCard','renderCardView']
+  'app.js':['start','APP_VERSION','K','renderNav','applyScenarioBanner','renderPage','renderPortfolio','bindRecent','renderMonthly','tidyBudgetLabels','analysisSectionsHtml','recentTransactionsHtml','redrawRecent','expandRecent','transactionTitle','txHtml'],
+  'cards.js':['showPage','closeStep'],
+  'home.js':['MONTH_PAGES','menuGroups','entryName','pageTitle','homeBudgetHtml','renderHome','growthText','arrangeParts']
 }
 let same=0
 for(const [file,names] of Object.entries(allowed)){
@@ -21,21 +21,23 @@ for(const [file,names] of Object.entries(allowed)){
   console.log(file,'changed:',changed.join(', '));assert.deepEqual(changed.filter(name=>!names.includes(name)),[],file)
   same+=Object.keys(old).length-changed.filter(name=>name in old).length
 }
-console.log('ok',same,'functions and constants are the same text as in v13.1.1')
+console.log('ok',same,'functions and constants are the same text as in v13.2.0')
 
-// The four pages of v13.1.1, the report, its print version and the requests, drawn by both versions from the same data.
+// The pages of v13.2.0, the report, its print version and the requests, drawn by both versions from the same data.
 const {world}=await import('./home-world.mjs'),old=await world({root:base}),now=await world()
 for(const [width,scheme] of [[390,'light'],[390,'dark'],[1280,'light']]){
   const pages=await Promise.all([old,now].map(w=>w.open(width,{scheme})))
-  for(const page of ['dashboard','monthly','portfolio','settings'])for(const masked of [false,true]){
-    const [a,b]=await Promise.all(pages.map(p=>p.evaluate(([page,masked])=>{S.masked=masked;S.data.lastSync='';navigateToPage(page);return document.getElementById('page').innerHTML.replace(/v13\.\d\.\d/g,'version').replace(/127\.0\.0\.1:\d+|[\d.]*:\d+\/api/g,'')},[page,masked])))
+  // On wide screens Home, Transactions and the detail pages are new. Dashboard and Settings stay.
+  for(const page of width<980?['home','transactions','budgets','cash','investments','cards','dashboard','monthly','portfolio','settings']:['dashboard','settings'])for(const masked of [false,true]){
+    const [a,b]=await Promise.all(pages.map(p=>p.evaluate(([page,masked])=>{S.masked=masked;S.data.lastSync='';navigateToPage(page);return document.getElementById('page').innerHTML.replace(/13\.\d\.\d/g,'version').replace(/127\.0\.0\.1:\d+|[\d.]*:\d+\/api/g,'')},[page,masked])))
     assert.equal(b,a,`${page}, ${width}, masked ${masked}`)
   }
-  console.log('ok',width,scheme,'Dashboard, Monthly, Portfolio and Settings have the same content')
+  console.log('ok',width,scheme,'the pages of v13.2.0 have the same content')
   for(const media of ['screen','print']){
+    // The side menu is narrower now, so on a wide screen the report gets a fixed width here.
     const shots=await Promise.all(pages.map(async p=>{
       await p.evaluate(()=>{S.masked=false;S.month='2027-05';navigateToPage('monthly');launchMonthlyReport({type:'full',title:'Full',sections:REPORT_SECTIONS.map(x=>x[0])})})
-      await p.emulateMedia({media,colorScheme:scheme});await p.addStyleTag({content:'.topbar,.mobile-dock,.sidebar,#toastHost{display:none!important}.monthly-report{border-radius:0!important}'})
+      await p.emulateMedia({media,colorScheme:scheme});await p.addStyleTag({content:'.topbar,.mobile-dock,.sidebar,#toastHost{display:none!important}.monthly-report{border-radius:0!important}@media(min-width:980px){.workspace{margin-left:0!important}.monthly-report{position:absolute;left:0;top:0;width:900px!important}}'})
       const shot=await p.locator('.monthly-report').screenshot(),styles=await p.evaluate(()=>[...document.querySelectorAll('.monthly-report,.monthly-report *')].map(e=>{const s=getComputedStyle(e);return [e.className,s.color,s.backgroundColor,s.fontSize,s.padding,s.boxShadow,s.borderColor,e.getBoundingClientRect().width].join('|')}).concat(['--accent','--ink-2','--ink-3','--line','--surface','--pos','--neg','--warn','--teal'].map(name=>name+cssToken(name))))
       await p.emulateMedia({media:'screen',colorScheme:scheme});return{shot,styles}
     }))
@@ -43,6 +45,17 @@ for(const [width,scheme] of [[390,'light'],[390,'dark'],[1280,'light']]){
   }
   console.log('ok',width,scheme,'the report looks the same, on screen and in print')
 }
+// Chromium draws blurred glass with differences of up to 3 of 255 between two pictures of one and the same page, so 4 is allowed.
+const reader=await now.browser.newPage(),apart=(a,b)=>a.equals(b)?0:reader.evaluate(async list=>{const [a,b]=await Promise.all(list.map(async x=>{const i=new Image();i.src='data:image/png;base64,'+x;await i.decode();const c=document.createElement('canvas');c.width=i.width;c.height=i.height;const g=c.getContext('2d');g.drawImage(i,0,0);return g.getImageData(0,0,i.width,i.height)}));if(a.width!==b.width||a.height!==b.height)return 255;let most=0;for(let i=0;i<a.data.length;i++)most=Math.max(most,Math.abs(a.data[i]-b.data[i]));return most},[a,b].map(x=>x.toString('base64')))
+// On a phone the same pages are also the same pictures. All has new entries, and Settings shows the version.
+await Promise.all([360,390,412].map(async width=>{
+  const pages=await Promise.all([old,now].map(w=>w.open(width)))
+  for(const page of ['home','transactions','budgets','cash','investments','cards','dashboard','monthly','portfolio']){
+    const [a,b]=await Promise.all(pages.map(async p=>{await p.evaluate(page=>{S.data.lastSync='';navigateToPage(page);document.getElementById('toastHost').innerHTML='';window.scrollTo(0,0)},page);await p.waitForTimeout(350);return p.screenshot({fullPage:true})}))
+    const most=await apart(a,b);assert(most<=4,`${page} at ${width} looks different, by ${most}`)
+  }
+  console.log('ok',width,'the phone pages are the same pictures')
+}))
 const sent=[]
 for(const w of [old,now]){
   const p=await w.open(390),from=w.requests.length,submit=()=>p.click('.modal [type=submit],.modal .btn-primary'),closed=()=>p.waitForFunction(()=>!document.querySelector('.modal')&&!S.busy)

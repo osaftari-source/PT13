@@ -1,9 +1,11 @@
 // Run from the PT13 root: NODE_PATH=$(npm root -g) node staging/home-layout.test.mjs <width> <light|dark>
 // Every page and form at one width: sideways overflow, tap areas and text contrast on the drawn background. Invented amounts.
 import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
 import {world} from './home-world.mjs'
 const [,,width='390',scheme='light']=process.argv,w=await world(),p=await w.open(+width,{scheme}),reader=await w.browser.newPage()
-const pages=['home','transactions','all','budgets','cash','investments','cards','card:cc_one','card:cc_three','dashboard','monthly','portfolio','settings']
+await p.addScriptTag({content:readFileSync('staging/node_modules/chart.js/dist/chart.umd.js','utf8')})
+const pages=['home','transactions','all','budgets','cash','investments','cards','card:cc_one','card:cc_three','owed','deploy','analysis','dashboard','monthly','portfolio','settings']
 const forms=['openTransactionMenu()',"openTransactionForm('expense')","openTransactionForm('split_bill')","openTransactionForm('transfer')","openReallocationForm()","openReceivableChoice()","openBalance('ops')","openMarketReconciliation('luna','2027-05')","openCardEntry('expense',null,{account_id:'cc_one'})","openCardPayment('cc_one')","openBillCheck('cc_one')","openCardLimit()","openReportSetup();document.getElementById('focusedReport').click()","openChangePin()","openConnectionEdit()","openEditTransaction('t9')","openReimbursement('t9')"]
 const seen=only=>{
   const out={over:document.documentElement.scrollWidth-innerWidth,small:[],texts:[],bad:/NaN|undefined|Infinity/.test(document.getElementById('page').innerText)},modal=document.querySelector('.modal'),root=modal||document.getElementById('app')
@@ -12,7 +14,9 @@ const seen=only=>{
   for(const e of root.querySelectorAll('button,select,input:not([type=checkbox]),summary')){
     if(!visible(e)||e.classList.contains('stack-card')&&!e.classList.contains('front'))continue
     const r=e.getBoundingClientRect(),a=getComputedStyle(e,'::after'),grown=a.content!=='none'&&a.position==='absolute',h=grown?Math.max(r.height,parseFloat(a.height)):r.height,x=grown?Math.max(r.width,parseFloat(a.width)):r.width
-    if(h<43.5||x<43.5)out.small.push(`${(e.innerText||e.id||e.name||e.className).slice(0,30)} ${Math.round(x)}x${Math.round(h)}`)
+    // The side menu is compact on purpose; it is used with a pointer.
+    const least=e.closest('#sidebar')?30:43.5
+    if(h<least||x<least)out.small.push(`${(e.innerText||e.id||e.name||e.className).slice(0,30)} ${Math.round(x)}x${Math.round(h)}`)
   }
   const walk=document.createTreeWalker(root,NodeFilter.SHOW_TEXT)
   while(walk.nextNode()){

@@ -1,0 +1,93 @@
+/* PortOS wide screens · OS v13.3.0. Loaded after look.css.
+   The first part is for every width: tables and the pages that exist everywhere. The rest starts at 980 px. */
+@media screen{
+.sr-only,.desk-table caption{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.table-card{position:relative;padding:0;overflow:auto hidden}.table-card+.table-card,.table-card+.list-card{margin-top:12px}
+.desk-table{width:100%;border-collapse:collapse;font-size:13px;line-height:18px;font-variant-numeric:tabular-nums}
+.desk-table :is(th,td){padding:8px;height:44px;text-align:left;vertical-align:middle;font-weight:400;overflow-wrap:anywhere;border-top:1px solid var(--line)}
+.desk-table :is(th,td):first-child{padding-left:16px}.desk-table :is(th,td):last-child{padding-right:16px}
+.desk-table thead th{height:36px;border-top:0;font-size:12px;line-height:16px;color:var(--ink-3);overflow-wrap:normal}
+.desk-table th:first-child{min-width:104px}
+.desk-table .num{text-align:right;white-space:nowrap;overflow-wrap:normal}.desk-table thead .num{white-space:normal}
+.desk-table b{font-weight:600}.desk-table small{display:block;color:var(--ink-3)}
+.desk-table :is(tr.group,tfoot tr)>*{font-weight:600;background:var(--surface-2)}
+.desk-table .budget-bar{margin:0;min-width:48px}.desk-table .level-tag{margin-left:8px;color:var(--warn);font-weight:500;white-space:nowrap}
+.desk-table .bank{display:flex;align-items:center;gap:10px}
+.row-button{position:relative;display:block;width:100%;min-height:28px;padding:0;border:0;background:none;color:inherit;font:inherit;font-weight:500;text-align:left;cursor:pointer;overflow-wrap:anywhere}
+.row-button::after{content:"";position:absolute;inset:-9px 0}
+tr[data-row]{cursor:pointer}tr[data-row]:hover,tr:has([aria-pressed="true"]){background:var(--accent-soft)}
+.row-button:focus-visible,.desk-chart:focus-visible,.desk-own:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:6px}
+.desk-note{margin:8px 4px 0;font-size:12px;line-height:16px;color:var(--ink-3)}
+.desk-sub{margin:2px 0 0;font-size:12px;line-height:16px;color:var(--stack-sub)}
+.desk-hero .chart-legend{color:var(--stack-sub)}
+.desk-sub.desk-during{margin-top:12px}
+.desk-value{display:block;font-size:20px;line-height:28px;font-weight:600;font-variant-numeric:tabular-nums}
+.desk-list{margin:8px 0 0;font-size:13px;line-height:18px}.desk-list>div{display:flex;justify-content:space-between;gap:12px;padding:3px 0}
+.desk-list dt{color:var(--ink-2)}.desk-list dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+.desk-chart{position:relative;height:240px;margin-top:12px;cursor:pointer;touch-action:pan-y}.desk-chart-off{display:grid;place-items:center;min-height:160px}
+.chart-legend .reserve i{border-top:2px solid var(--warn)}
+.warn-text{color:var(--warn);font-weight:500}
+.look .desk-columns>div>.section-title:first-child{margin-top:0}
+.look .desk-columns.even .small-btn,.look .desk-columns.deploy .small-btn{white-space:nowrap}
+}
+@media screen and (max-width:719px){.desk-table .wide-only{display:none}.desk-columns>div+div>.section-title:first-child{margin-top:24px!important}}
+@media screen and (min-width:720px) and (max-width:979px){.look .desk-columns>div+div>.section-title:first-child{margin-top:24px}}
+@media screen and (min-width:980px){
+/* ---------- Side menu ---------- */
+.sidebar{width:240px;padding:16px 8px 12px;gap:0;overflow:hidden}.workspace{margin-left:272px}
+.sidebar .side-brand{padding:4px 16px 10px}
+.side-list{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:2px;padding:2px 4px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:transparent transparent}
+.side-list:hover,.side-list:focus-within{scrollbar-color:var(--line-strong) transparent}.side-list>*{flex:none}
+.side-end{flex:none;margin:8px 4px 0;padding-top:8px;border-top:1px solid var(--line)}
+.sidebar :is(.nav-btn,.side-group){flex:none;display:flex;align-items:center;justify-content:space-between;width:100%;height:34px;min-height:34px;margin:0;padding:0 12px;border:0;border-radius:8px;background:none;color:var(--ink);font:500 14px/20px var(--font);text-align:left;cursor:pointer}
+.sidebar .side-group{padding-right:10px}.side-group .ui-svg{width:14px;height:14px;color:var(--ink-3);transition:transform .15s}.side-group[aria-expanded="false"] .ui-svg{transform:rotate(-90deg)}
+.side-group em{margin-left:8px;font-style:normal;font-weight:400;font-size:13px;color:var(--accent)}
+.side-pages{padding-bottom:8px}.side-pages[hidden]{display:none}
+.sidebar .side-pages .nav-btn{height:30px;min-height:30px;padding-left:24px;font:400 13px/18px var(--font);color:var(--ink-2)}
+.sidebar :is(.nav-btn,.side-group):hover{background:var(--accent-soft)}.sidebar :is(.nav-btn,.side-group):focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+#sidebar .nav-btn.active{background:var(--accent-soft);color:var(--accent)}[data-theme="dark"] #sidebar :is(.nav-btn.active,.side-group em){color:#8cc6f4}
+[data-theme="dark"] .desk-hero :is(.link-btn,.small-btn.primary){color:#b5d9fa}.desk-columns .plan-status.done{color:color-mix(in srgb,var(--pos),var(--ink) 25%)}
+.desk-hero :focus-visible,.tile:focus-visible{outline-color:var(--ink)!important}
+html{scrollbar-color:var(--line-strong) transparent}
+
+/* ---------- Pages ---------- */
+.look:is(.page-home,.page-transactions,.page-budgets,.page-cash,.page-investments,.page-card,.page-owed,.page-deploy,.page-analysis,.page-monthly,.page-portfolio){max-width:1480px;margin:0}
+.topbar-context,.topbar-title{min-width:0}.topbar-title :is(h1,p){overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.desk-columns{display:grid;grid-template-columns:minmax(0,1fr);gap:24px;align-items:start}.desk-columns>*{min-width:0}
+.desk-hero+.desk-columns,.desk-shortcuts+.desk-columns{margin-top:24px}
+.look .desk-hero{display:grid;grid-template-columns:260px minmax(0,1fr);gap:20px 32px;padding:20px 24px}
+.desk-own{display:block;width:100%;margin-bottom:14px;padding:0 0 14px;border:0;border-bottom:1px solid var(--line-strong);background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}.desk-own>span{display:block}
+.desk-hero .metric-label{margin:0}.desk-hero .desk-chart{height:280px}
+.desk-chart-head{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:44px}.desk-switch{width:200px}.desk-switch .small-btn{flex:1}
+.desk-shortcuts{max-width:560px}.desk-shortcuts button{flex-direction:row;min-height:44px;gap:8px;font-size:13px}.desk-shortcuts .ui-svg{width:18px;height:18px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}.card-choice{margin-bottom:24px}:is(.budget-card,.list-card)+.tiles{margin-top:12px}
+.stack-card.tile{position:static;height:auto;min-height:148px;justify-content:flex-start;gap:8px;-webkit-backdrop-filter:none;backdrop-filter:none}.tile[aria-pressed="true"],.tile:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.tile b{font-size:20px;line-height:24px;font-weight:600;font-variant-numeric:tabular-nums}.tile .stack-name{font-size:15px;line-height:20px;font-weight:500}.tile-lines{margin-top:auto}
+.desk-budgets{margin-top:12px}
+.desk-columns.panel{grid-template-columns:minmax(0,1fr) 280px;gap:16px}.look .desk-columns.panel .pagination{padding:12px 0 0}
+#txnPanel{position:sticky;top:16px}.desk-detail .txn{border:0;padding:0}.desk-detail .txn-top{flex-direction:column;align-items:stretch;gap:12px}.look .desk-detail .txn-side{max-width:none;text-align:left}.desk-detail .txn-amount{font-size:20px;line-height:28px;text-align:left}.desk-detail .txn-actions{justify-content:flex-start;flex-wrap:wrap}
+.desk-detail .desk-list{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.transaction-table{table-layout:fixed}.transaction-table th:first-child{width:34%}.transaction-table :is(th,td):nth-child(2){width:68px;white-space:nowrap}.transaction-table :is(th,td):nth-child(5){width:124px}
+.desk-three{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;align-items:start}.desk-three .table-card+.table-card{margin-top:0}
+.budget-table td:nth-child(2){width:32%}.share-table td:nth-child(2){width:34%}.analysis-table td:nth-child(2){width:28%}.investment-table td:nth-child(3){width:30%}
+.pair,.pair i{display:block}.pair i,.pair-key i{height:6px;border-radius:0 3px 3px 0;background:var(--accent)}.pair i+i{margin-top:3px}.pair .before,.pair-key .before{background:var(--ink-3);opacity:.6}
+.pair-key{display:flex;align-items:center;gap:6px}.pair-key i{width:10px;border-radius:2px}.pair-key i.before{margin-left:8px}
+.page-transactions .txn-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}.page-transactions .txn-filters select{width:100%;padding:0 8px;font-size:13px;text-overflow:ellipsis}
+.desk-columns .spend-kind-table{min-width:0;font-size:12px}.desk-columns .spend-kind-table :is(th,td){padding:8px 4px}.desk-columns .spend-kind-table th{white-space:normal}.desk-columns .spend-kind-table :is(th,td):first-child{min-width:0}
+.plain-table thead{display:none}.plain-table tbody tr:first-child>*{border-top:0}
+.look .desk-columns>div>.mfc-overview:first-child,.look .desk-columns>div>section:first-child>:first-child{margin-top:0}
+.desk-links{margin-top:24px}.desk-report{width:100%;margin-top:16px}.desk-more{margin:4px 4px 0}
+.desk-columns .mfc-grid{grid-template-columns:minmax(0,1fr)}.look .desk-columns .grid-4{grid-template-columns:repeat(2,minmax(0,1fr))}
+.desk-columns .metric{min-height:0}.desk-columns .mfc-analysis{margin-top:16px}
+.desk-columns .portfolio-group-list{grid-template-columns:repeat(auto-fit,minmax(420px,1fr))}
+.desk-columns .basis-card{margin-top:12px}
+.look.page-settings .settings-grid{display:block;columns:2;column-gap:16px}.page-settings .settings-grid>.card{break-inside:avoid;display:inline-block;width:100%;margin:0 0 16px}
+.page-settings,.page-dashboard{margin:0}.page-dashboard .cash-balance-card :is(.cash-balance-label,.metric-value){overflow-wrap:anywhere;white-space:normal}.page-dashboard :is(.cash-position-grid,.cash-balance-card){min-width:0}
+}
+@media screen and (min-width:1280px){
+.desk-columns{grid-template-columns:minmax(0,1.7fr) minmax(320px,1fr)}.desk-columns.even{grid-template-columns:repeat(2,minmax(0,1fr))}.desk-columns.deploy{grid-template-columns:minmax(320px,1fr) minmax(0,1.7fr)}
+}
+@media screen and (min-width:1440px){.desk-columns.panel{grid-template-columns:minmax(0,1fr) 320px}}
+@media screen and (min-width:980px) and (max-width:1099px){.transaction-table :is(th,td):nth-child(3){display:none}}
+@media screen and (min-width:980px) and (max-width:1279px){.transaction-table :is(th,td):nth-child(4){display:none}.transaction-table th:first-child{width:auto}.cash-table .bank-logo,.cash-table .bank>:not(span):first-child,.cash-table .long{display:none}.cash-table{font-size:12px}.cash-table :is(th,td){padding:8px 5px}.cash-table :is(th,td):first-child{padding-left:12px}.cash-table :is(th,td):last-child{padding-right:12px}}
+@media (prefers-reduced-motion:reduce){.side-group .ui-svg{transition:none}}
