@@ -1,12 +1,12 @@
-/* PortOS Service Worker — OS v13.1.0 Monthly Financial Command Centre */
-const CACHE = 'portos-os-v13-1-0';
+/* PortOS Service Worker — OS v13.1.1 Monthly Financial Command Centre */
+const CACHE = 'portos-os-v13-1-1';
 const CORE = [
   './',
   './index.html',
-  './styles.css?v=13.1.0',
-  './cards.js?v=13.1.0',
-  './app.js?v=13.1.0',
-  './manifest.json?v=13.1.0',
+  './styles.css?v=13.1.1',
+  './cards.js?v=13.1.1',
+  './app.js?v=13.1.1',
+  './manifest.json?v=13.1.1',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-192.png',
