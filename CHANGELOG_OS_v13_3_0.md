@@ -26,9 +26,9 @@ Builds on v13.2.0. App only: no change to the Apps Script or the Sheet.
 
 ## Good to know
 
-- The cash forecast is the cash part of Month value on Portfolio. Planned investing that names no
-  single investment, such as an envelope, is still in it. The page shows that amount, and compares
-  with the reserve after taking it out.
+- The cash forecast is the cash part of Month value on Portfolio. Investing that no holding takes
+  up, such as an envelope or gold instalments, is still in it until the month is closed. The page
+  shows that amount, and compares with the reserve after taking it out.
 - Money in and out per cash account show a dash when they do not explain the balance.
 
 ## What stays the same

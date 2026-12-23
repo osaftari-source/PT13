@@ -45,12 +45,14 @@ for(const [width,scheme] of [[390,'light'],[390,'dark'],[1280,'light']]){
   }
   console.log('ok',width,scheme,'the report looks the same, on screen and in print')
 }
+// Chromium draws blurred glass with differences of up to 3 of 255 between two pictures of one and the same page, so 4 is allowed.
+const reader=await now.browser.newPage(),apart=(a,b)=>a.equals(b)?0:reader.evaluate(async list=>{const [a,b]=await Promise.all(list.map(async x=>{const i=new Image();i.src='data:image/png;base64,'+x;await i.decode();const c=document.createElement('canvas');c.width=i.width;c.height=i.height;const g=c.getContext('2d');g.drawImage(i,0,0);return g.getImageData(0,0,i.width,i.height)}));if(a.width!==b.width||a.height!==b.height)return 255;let most=0;for(let i=0;i<a.data.length;i++)most=Math.max(most,Math.abs(a.data[i]-b.data[i]));return most},[a,b].map(x=>x.toString('base64')))
 // On a phone the same pages are also the same pictures. All has new entries, and Settings shows the version.
 await Promise.all([360,390,412].map(async width=>{
   const pages=await Promise.all([old,now].map(w=>w.open(width)))
   for(const page of ['home','transactions','budgets','cash','investments','cards','dashboard','monthly','portfolio']){
     const [a,b]=await Promise.all(pages.map(async p=>{await p.evaluate(page=>{S.data.lastSync='';navigateToPage(page);document.getElementById('toastHost').innerHTML='';window.scrollTo(0,0)},page);await p.waitForTimeout(350);return p.screenshot({fullPage:true})}))
-    assert(a.equals(b),`${page} at ${width} looks different`)
+    const most=await apart(a,b);assert(most<=4,`${page} at ${width} looks different, by ${most}`)
   }
   console.log('ok',width,'the phone pages are the same pictures')
 }))

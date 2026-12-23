@@ -65,6 +65,16 @@ await part('forecast',async()=>{
     await p.evaluate(()=>{S.masked=true});for(const page of WIDE){await go(p,page);const r=await p.evaluate(()=>({text:$('page').innerText+qa('[aria-label],[aria-valuetext]').map(e=>e.getAttribute('aria-label')+e.getAttribute('aria-valuetext')).join(' '),canvas:qa('#page canvas').length,bars:qa('#page .budget-bar,#page .pair').length}));assert.doesNotMatch(r.text,/Rp [\d−-]|Over by|Almost used|\bUp Rp|drop below|are below|stay above|\d+(\.\d+)?%/,page);assert.deepEqual([r.canvas,r.bars],[0,0],page)}
     await p.evaluate(()=>{S.masked=false})
   })
+  await test('keyboard focus is visible on the new controls, light and dark',async()=>{
+    const where={home:['.side-group','.side-pages .nav-btn','.desk-own','[data-forecast="cash"]','#deskChart','.tile[data-open="cash"]','.tile[data-card-open]','[data-market-value]'],transactions:['[data-pick]'],cash:['[data-edit]','[data-balance]'],cards:['[data-card-tile]'],portfolio:['[data-month]','#deskAllMonths','#deskChart'],deploy:['#deskChart'],owed:['[data-settle]','[data-reimburse]']}
+    for(const scheme of ['light','dark']){const d=await w.open(1280,{scheme});await chart(d)
+      for(const [page,list] of Object.entries(where)){await go(d,page);for(const s of list){
+        const e=d.locator(s).first();await e.scrollIntoViewIfNeeded();await d.evaluate(()=>document.activeElement.blur());const b=await e.boundingBox(),clip={x:Math.max(0,b.x-6),y:Math.max(0,b.y-6),width:b.width+12,height:b.height+12},off=(await d.screenshot({clip})).toString('base64');await d.keyboard.press('Shift');await e.focus()
+        assert.equal(await e.evaluate(x=>x===document.activeElement&&x.matches(':focus-visible')),true,s);await d.waitForTimeout(200);const on=(await d.screenshot({clip})).toString('base64')
+        // Points that change by at least 3 to 1: the outline has to go round most of the control.
+        const share=await d.evaluate(async([a,b])=>{const px=async x=>{const i=new Image();i.src='data:image/png;base64,'+x;await i.decode();const c=document.createElement('canvas');c.width=i.width;c.height=i.height;const g=c.getContext('2d');g.drawImage(i,0,0);return[g.getImageData(0,0,i.width,i.height).data,i.width,i.height]},l=(d,i)=>[0,1,2].reduce((s,k)=>{const v=d[i+k]/255;return s+[.2126,.7152,.0722][k]*(v<=.03928?v/12.92:((v+.055)/1.055)**2.4)},0);const [p,w,h]=await px(a),[q]=await px(b);let n=0;for(let i=0;i<p.length;i+=4){const x=l(p,i),y=l(q,i);if((Math.max(x,y)+.05)/(Math.min(x,y)+.05)>=3)n++}return n/(2*2*(w+h-24))},[off,on]);assert.ok(share>.6,`${s} ${scheme} ${share.toFixed(2)}`)
+      }}await d.context().close()}
+  })
   await test('without the chart library the months are still there as text',async()=>{
     const d=await w.open(1280);assert.equal(await d.evaluate(()=>!!window.Chart),false);for(const page of ['home','deploy','portfolio']){await go(d,page);assert.match(await text(d),/could not be loaded/);assert.equal(await d.locator('canvas').count(),0)}assert.equal(await d.locator('[data-month]').count(),4);await d.click('[data-month="2027-06"]');assert.match(await d.evaluate(()=>$('deskSide').innerText),/Jun 2027/);await d.context().close()
   })
@@ -106,7 +116,7 @@ await part('pages',async()=>{
     for(const x of [p,phone]){await go(x,'owed');assert.match(await text(x),/Demo Neighbour/);assert.match(await text(x),/Shared lunch/);await x.click('[data-settle="r1"]');assert.ok(await x.locator('.modal').isVisible());await x.evaluate(()=>closeModal());await x.click('[data-reimburse="t9"]');assert.ok(await x.locator('.modal').isVisible());await x.evaluate(()=>closeModal())}
   })
   await test('monthly figures and analysis: links, report and the closed future',async()=>{
-    await go(p,'monthly');await p.click('.desk-links [data-open="analysis"]');assert.equal(await at(p),'analysis||1');await p.goBack();await p.click('[data-mfc-target]');assert.equal(await at(p),'analysis||1');await p.goBack();await p.click('#generateReport');assert.ok(await p.locator('#fullReport').isVisible());await p.evaluate(()=>closeModal());await p.click('#nextMonth');assert.equal(await p.locator('#generateReport').isDisabled(),true);await p.click('#prevMonth')
+    await go(p,'monthly');await p.click('.desk-links [data-open="analysis"]');assert.equal(await at(p),'analysis||1');await p.goBack();await p.click('[data-mfc-target]');assert.equal(await at(p),'analysis||1');await p.goBack();await p.evaluate(()=>{q('[data-mfc-target]').dataset.mfcTarget='mfc-figures';q('[data-mfc-target]').click()});assert.equal(await at(p),'monthly||0');await p.click('#generateReport');assert.ok(await p.locator('#fullReport').isVisible());await p.evaluate(()=>closeModal());await p.click('#nextMonth');assert.equal(await p.locator('#generateReport').isDisabled(),true);await p.click('#prevMonth')
     const sums=await p.evaluate(()=>{const f=monthlyForecast(S.month);return [compact(f.actualExpense),compact(f.expense-f.actualExpense),compact(f.expense)]}),row=await p.locator('.desk-table tbody tr').nth(1).innerText();for(const v of sums)assert.ok(row.includes(v),v)
   })
   await test('every action of v13.2.0 can be reached on wide screens',async()=>{
@@ -131,12 +141,16 @@ await part('edge',async()=>{
     edge('no snapshot, no transactions and no plan yet',t=>{empty(t.Portfolio_Snapshots);empty(t.Workbook);empty(t.Monthly_Plan)}),
     edge('no cards started, one cash account',t=>{empty(t.Card_Bills);empty(t.Card_Base);t.Config_Accounts=t.Config_Accounts.filter(r=>!['bank','wallet'].includes(r[0]))}),
     edge('long names and very large amounts',()=>{},{change:"for(const x of [...S.data.config.accounts,...S.data.config.instruments,...S.data.config.categories])x.display_name='Demo '+'Verylongnamewithoutspaces'.repeat(3);S.data.transactions.forEach(t=>t.amount=n(t.amount)*98765)"}),
-    edge('a loan, a reserve and many transactions',loans,{},async d=>{await go(d,'deploy');assert.match(await text(d),/BNI Saving only.*All your cash accounts together/)})
+    edge('a loan, a reserve and many transactions',loans,{},async d=>{await go(d,'deploy');assert.match(await text(d),/BNI Saving only.*All your cash accounts together/)}),
+    edge('no limit for the cards, and money back for a shared bill',t=>{t.Settings=t.Settings.filter(r=>r[0]!=='card_extras_limit');const h=t.Workbook[0],row=t.Workbook.find(r=>r[0]==='t9');for(const [k,v] of [['reimbursement_status','reimbursed'],['reimbursement_amount',.2*M],['reimbursement_date','2027-05-14'],['reimbursement_account_id','ops']])if(h.includes(k))row[h.indexOf(k)]=v},{},async d=>{await go(d,'home');assert.match(await text(d),/Extra purchases No limit set Rp 420.00K/);await go(d,'cash');assert.match(await text(d),/Money that came back for a shared bill/)})
   ])
   await test('text from the Sheet is shown as text on every wide page',async()=>{
     const bad='<img src=x onerror=window.hacked=1>"\'&',t=homeSheet();loans(t);t.Receivables[1][1]+=bad;for(const r of t.Workbook.slice(1)){const i=t.Workbook[0].indexOf('note');if(r[i])r[i]+=bad}
-    const w=await world({tables:t}),d=await w.open(1280,{change:`const bad=${JSON.stringify(bad)};for(const list of [S.data.config.accounts,S.data.config.instruments,S.data.config.categories])for(const x of list){x.display_name+=bad;if(x.institution&&x.account_type!=='cash')x.institution+=bad;if(x.cost_centre)x.cost_centre+=bad}`})
-    let seen=0;for(const page of WIDE){await go(d,page);if(page==='transactions')await d.click('[data-pick]');const r=await d.evaluate(()=>[document.querySelectorAll('img[src="x"]').length,window.hacked||0,$('page').innerText.includes('<img src=x')]);assert.deepEqual(r.slice(0,2),[0,0],page);seen+=r[2]}assert.ok(seen>=8,String(seen));assert.deepEqual(w.problems,[]);await w.close()
+    const w=await world({tables:t}),d=await w.open(1280,{change:`const bad=${JSON.stringify(bad)};for(const list of [S.data.config.accounts,S.data.config.instruments,S.data.config.categories])for(const x of list){x.display_name+=bad;if(x.institution&&x.account_type!=='cash')x.institution+=bad;if(x.cost_centre)x.cost_centre+=bad};S.data.monthlyPlan.push({...S.data.monthlyPlan.at(-1),reporting_month:'2027-09"><img src=x onerror=window.hacked=1>'})`})
+    let seen=0;for(const page of WIDE){await go(d,page);if(page==='transactions')await d.click('[data-pick]');const r=await d.evaluate(()=>[document.querySelectorAll('img[src="x"]').length,window.hacked||0,$('page').innerText.includes('<img src=x')]);assert.deepEqual(r.slice(0,2),[0,0],page);seen+=r[2]}assert.ok(seen>=8,String(seen))
+    // A month typed wrongly in the plan: it is shown in the table of months and can be chosen, and stays text everywhere.
+    await go(d,'portfolio');await d.locator('[data-month*="<img"]').click();assert.ok((await d.evaluate(()=>S.month)).includes('<img'));for(const page of [...WIDE,'dashboard','portfolio']){await go(d,page);assert.deepEqual(await d.evaluate(()=>[document.querySelectorAll('img[src="x"]').length,window.hacked||0]),[0,0],`${page}, wrong month`)}
+    assert.deepEqual(w.problems,[]);await w.close()
   })
 })
 console.log(`${count} desk browser tests passed`)
