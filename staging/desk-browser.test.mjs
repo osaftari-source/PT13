@@ -2,7 +2,7 @@
 // The wide pages, the side menu and the forecast chart in Chromium. Invented amounts. Without a part, everything runs.
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {world,homeSheet} from './home-world.mjs'
+import {world,homeSheet,focusShare} from './home-world.mjs'
 const only=process.argv[2],part=async(name,run)=>{if(!only||only===name)await run()}
 let count=0;const test=async(name,run)=>{try{await run()}catch(e){console.log('FAIL',name);throw e}count++;console.log('ok',name)}
 const go=(p,page)=>p.evaluate(page=>{closeModal();navigateToPage(page)},page),text=p=>p.evaluate(()=>$('page').innerText.replace(/\s+/g,' ')),at=p=>p.evaluate(()=>[S.page,S.cardView?.id||S.cardView?.type||'',S.cardStack?.length||0].join('|'))
@@ -69,10 +69,7 @@ await part('forecast',async()=>{
     const where={home:['.side-group','.side-pages .nav-btn','.desk-own','[data-forecast="cash"]','#deskChart','.tile[data-open="cash"]','.tile[data-card-open]','[data-market-value]'],transactions:['[data-pick]'],cash:['[data-edit]','[data-balance]'],cards:['[data-card-tile]'],portfolio:['[data-month]','#deskAllMonths','#deskChart'],deploy:['#deskChart'],owed:['[data-settle]','[data-reimburse]']}
     for(const scheme of ['light','dark']){const d=await w.open(1280,{scheme});await chart(d)
       for(const [page,list] of Object.entries(where)){await go(d,page);for(const s of list){
-        const e=d.locator(s).first();await e.scrollIntoViewIfNeeded();await d.evaluate(()=>document.activeElement.blur());const b=await e.boundingBox(),clip={x:Math.max(0,b.x-6),y:Math.max(0,b.y-6),width:b.width+12,height:b.height+12},off=(await d.screenshot({clip})).toString('base64');await d.keyboard.press('Shift');await e.focus()
-        assert.equal(await e.evaluate(x=>x===document.activeElement&&x.matches(':focus-visible')),true,s);await d.waitForTimeout(200);const on=(await d.screenshot({clip})).toString('base64')
-        // Points that change by at least 3 to 1: the outline has to go round most of the control.
-        const share=await d.evaluate(async([a,b])=>{const px=async x=>{const i=new Image();i.src='data:image/png;base64,'+x;await i.decode();const c=document.createElement('canvas');c.width=i.width;c.height=i.height;const g=c.getContext('2d');g.drawImage(i,0,0);return[g.getImageData(0,0,i.width,i.height).data,i.width,i.height]},l=(d,i)=>[0,1,2].reduce((s,k)=>{const v=d[i+k]/255;return s+[.2126,.7152,.0722][k]*(v<=.03928?v/12.92:((v+.055)/1.055)**2.4)},0);const [p,w,h]=await px(a),[q]=await px(b);let n=0;for(let i=0;i<p.length;i+=4){const x=l(p,i),y=l(q,i);if((Math.max(x,y)+.05)/(Math.min(x,y)+.05)>=3)n++}return n/(2*2*(w+h-24))},[off,on]);assert.ok(share>.6,`${s} ${scheme} ${share.toFixed(2)}`)
+        const share=await focusShare(d,s);assert.ok(share>.6,`${s} ${scheme} ${share.toFixed(2)}`)
       }}await d.context().close()}
   })
   await test('without the chart library the months are still there as text',async()=>{
@@ -89,6 +86,9 @@ await part('pages',async()=>{
     for(const [page,s] of Object.entries(totals)){await go(phone,page);await go(p,page);const amount=(await phone.locator(s).first().innerText()).trim();const number=await text(p);assert.ok(number.includes(amount)||number.includes(await p.evaluate(()=>money(cashStackItems(S.month).reduce((s,x)=>s+x.amount,0)))),`${page} ${amount}`)}
     await go(phone,'home');await go(p,'home');const own=await phone.locator('.home-hero .hero-value').innerText();assert.equal(await p.locator('.desk-own .hero-value').innerText(),own);assert.equal(await p.locator('.budget-card[data-open="budgets"] b').first().innerText(),await phone.locator('.budget-card[data-open="budgets"] b').first().innerText())
     const wide=await text(p);for(const v of await phone.evaluate(()=>qa('.stack-card b').map(e=>e.firstChild.data)))assert.ok(wide.includes(v),v)
+  })
+  await test('What I own on Home opens Dashboard; Full forecast opens Total and cash',async()=>{
+    for(const [button,page] of [['.desk-own','dashboard'],['.desk-hero .link-btn','portfolio']]){await go(p,'home');await p.click(button);assert.equal(await at(p),page+'||1');await p.goBack();assert.equal(await at(p),'home||0')}
   })
   await test('table rows add up to their totals',async()=>{
     const r=await p.evaluate(()=>{const b=leftToSpend(S.month),d=dashboardInstitutionSummaryData(S.month),sum=(l,f)=>l.reduce((s,x)=>s+f(x),0);return[[sum(b.budgets,x=>x.left),b.left],[sum(d.groups,g=>n(g.subtotal)),d.total],[sum(cashMovement(S.month),x=>x.balance),sum(cashStackItems(S.month),x=>x.amount)]]});for(const [a,b] of r)assert.ok(Math.abs(a-b)<1,`${a} ${b}`)
