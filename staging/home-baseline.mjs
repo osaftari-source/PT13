@@ -1,15 +1,15 @@
-// Run from the PT13 root: NODE_PATH=$(npm root -g) node staging/home-baseline.mjs <folder with v13.3.1>
-// v13.3.2 is a change of presentation: apart from the listed functions, app.js and cards.js must be the same text as before,
+// Run from the PT13 root: NODE_PATH=$(npm root -g) node staging/home-baseline.mjs <folder with v13.3.2>
+// v13.4.0 adds the missing wallet cash to spending. The data here has no shortfall, so nothing may look different: apart from the listed functions, app.js and cards.js must be the same text as before,
 // and so must apps-script.gs and styles.css.
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {join} from 'node:path'
-const [,,base]=process.argv;assert(base,'give the folder with v13.3.1')
+const [,,base]=process.argv;assert(base,'give the folder with v13.3.2')
 const read=(dir,file)=>readFileSync(join(dir,file),'utf8')
 for(const file of ['apps-script.gs','styles.css'])assert.equal(read('.',file),read(base,file),file)
 // Top-level statements, by name. A statement runs until the next line that starts a new one.
 const parts=text=>{const out={};let name='start';for(const line of text.split('\n')){if(line.startsWith('//'))continue;const m=line.match(/^(?:async )?(?:function|const|let) ([\w$]+)/);if(m)name=m[1];out[name]=(out[name]||'')+line+'\n'}return out}
-const allowed={'app.js':['start','APP_VERSION'],'cards.js':[],'home.js':[],'desk.js':[]}
+const allowed={'app.js':['start','APP_VERSION','transactions','isPostedCashGap','CASH_SHORTFALL_START','cashShortfall','cashShortfallRows','shortfallCounts','openShortfall','openEditTransaction','cashReconciliationHtml','openBalance','reportReadinessHtml','txHtml'],'cards.js':[],'home.js':[],'desk.js':[]}
 let same=0
 for(const [file,names] of Object.entries(allowed)){
   const [old,now]=[base,'.'].map(dir=>parts(read(dir,file)))
@@ -17,9 +17,9 @@ for(const [file,names] of Object.entries(allowed)){
   console.log(file,'changed:',changed.join(', '));assert.deepEqual(changed.filter(name=>!names.includes(name)),[],file)
   same+=Object.keys(old).length-changed.filter(name=>name in old).length
 }
-console.log('ok',same,'functions and constants are the same text as in v13.3.1')
+console.log('ok',same,'functions and constants are the same text as in v13.3.2')
 
-// The pages of v13.3.1, the report, its print version and the requests, drawn by both versions from the same data.
+// The pages of v13.3.2, the report, its print version and the requests, drawn by both versions from the same data.
 const {world}=await import('./home-world.mjs'),old=await world({root:base}),now=await world()
 for(const [width,scheme] of [[390,'light'],[390,'dark'],[1280,'light']]){
   const pages=await Promise.all([old,now].map(w=>w.open(width,{scheme})))
@@ -27,7 +27,7 @@ for(const [width,scheme] of [[390,'light'],[390,'dark'],[1280,'light']]){
     const [a,b]=await Promise.all(pages.map(p=>p.evaluate(([page,masked])=>{S.masked=masked;S.data.lastSync='';navigateToPage(page);return document.getElementById('page').innerHTML.replace(/13\.\d\.\d/g,'version').replace(/127\.0\.0\.1:\d+|[\d.]*:\d+\/api/g,'')},[page,masked])))
     assert.equal(b,a,`${page}, ${width}, masked ${masked}`)
   }
-  console.log('ok',width,scheme,'the pages of v13.3.1 have the same content')
+  console.log('ok',width,scheme,'the pages of v13.3.2 have the same content')
   for(const media of ['screen','print']){
     // On a wide screen the report gets a fixed width here.
     const shots=await Promise.all(pages.map(async p=>{
@@ -43,11 +43,11 @@ for(const [width,scheme] of [[390,'light'],[390,'dark'],[1280,'light']]){
 // Chromium draws blurred glass with differences of up to 3 of 255 between two pictures of one and the same page, so 4 is allowed.
 // The tall side menu differs by up to 10 in the same way, so the wide pages are compared without blur.
 const reader=await now.browser.newPage(),apart=(a,b)=>a.equals(b)?0:reader.evaluate(async list=>{const [a,b]=await Promise.all(list.map(async x=>{const i=new Image();i.src='data:image/png;base64,'+x;await i.decode();const c=document.createElement('canvas');c.width=i.width;c.height=i.height;const g=c.getContext('2d');g.drawImage(i,0,0);return g.getImageData(0,0,i.width,i.height)}));if(a.width!==b.width||a.height!==b.height)return 255;let most=0;for(let i=0;i<a.data.length;i++)most=Math.max(most,Math.abs(a.data[i]-b.data[i]));return most},[a,b].map(x=>x.toString('base64')))
-// On a phone and on a wide screen the same pages are also the same pictures. Settings and the side menu show the version, and the transaction list has smaller text in its search and filters, so it is taken off the other pages.
+// On a phone and on a wide screen the same pages are also the same pictures. Settings and the side menu show the version.
 for(const widths of [[360,390,412],[1280]])await Promise.all(widths.map(async width=>{
   const pages=await Promise.all([old,now].map(w=>w.open(width)))
-  for(const p of pages)await p.addStyleTag({content:'.txn-feed-card{display:none!important}.sidebar .version{visibility:hidden}'+(width>=980?'*{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}':'')})
-  for(const page of ['home','budgets','cash','investments','cards','owed','analysis','all','dashboard','monthly','portfolio']){
+  for(const p of pages)await p.addStyleTag({content:'.sidebar .version{visibility:hidden}'+(width>=980?'*{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}':'')})
+  for(const page of ['home','transactions','budgets','cash','investments','cards','owed','analysis','all','dashboard','monthly','portfolio']){
     const [a,b]=await Promise.all(pages.map(async p=>{await p.evaluate(page=>{S.data.lastSync='';navigateToPage(page);document.getElementById('toastHost').innerHTML='';window.scrollTo(0,0)},page);await p.waitForTimeout(350);await p.evaluate(()=>Promise.all(document.getAnimations().map(a=>a.finished.catch(()=>{}))));return p.screenshot({fullPage:true})}))
     const most=await apart(a,b);assert(most<=4,`${page} at ${width} looks different, by ${most}`)
   }

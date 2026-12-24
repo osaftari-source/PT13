@@ -1,4 +1,4 @@
-// Run from the PT13 root: NODE_PATH=$(npm root -g) node staging/home-browser.test.mjs [folder with v13.3.1, for the update test]
+// Run from the PT13 root: NODE_PATH=$(npm root -g) node staging/home-browser.test.mjs [folder with v13.3.2, for the update test]
 // Home, the menu, the detail pages and the card stacks in Chromium, against apps-script.gs on a simulated Google Sheet. Invented amounts.
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
@@ -51,6 +51,19 @@ await test('Transactions: search and filters are no larger than the list, light 
     await d.fill('#txnSearch','Internet');await d.click('#txnSearchForm button');assert.match(await d.innerText('#page'),/Showing 1–1 of 1/);assert.ok(await gap()>=8,`${width} gap with Clear filters`);await d.click('#clearTxnFilters');await d.selectOption('#txnType','income');assert.match(await d.innerText('#page'),/Showing 1–1 of 1/)
     await d.evaluate(()=>openTransactionForm('expense'));assert.equal(await d.evaluate(()=>getComputedStyle(q('.modal [name=amount]')).fontSize),'16px')
     const other=await d.evaluate(()=>{const sizes=s=>qa(s).map(e=>parseFloat(getComputedStyle(e).fontSize));navigateToPage('settings');const settings=sizes('#page select');renderLock();return[settings,sizes('#lockHost input')]});assert.ok(other.every(list=>list.length&&list.every(x=>x>=16)),JSON.stringify(other));await d.context().close()}
+})
+await test('missing cash: counted after the check, moved to a category without changing the total, on the phone and wide',async()=>{
+  for(const width of [390,1280]){const v=await world(),d=await v.open(width),spent=()=>d.evaluate(()=>budgetFrameworkData('2027-04').consumption),done=()=>d.waitForFunction(()=>!document.querySelector('.modal')&&!S.busy)
+    const save=async amount=>{await d.evaluate(()=>{S.month='2027-04';navigateToPage('cash')});await d.locator('[data-balance=wallet]').first().click();await d.fill('[name=actual_balance]',String(amount));await d.fill('[name=balance_observed_date]','2027-05-01');await d.click('.modal .btn-primary');await done()}
+    const before=await spent();await save(100000);assert.match((await d.evaluate(()=>said)).join(' '),/Unaccounted −Rp.300\.000, counted as spending\./);assert.equal(await spent(),before+300000)
+    if(width<980)assert.match(await d.innerText('#page'),/300\.000, counted as spending/)
+    await d.evaluate(()=>navigateToPage('transactions'));assert.match(await d.innerText('#page'),/Cash shortfall/);if(width>980)await d.click('[data-pick="balance-check-2027-04"]')
+    assert.equal(await d.locator('[data-delete="balance-check-2027-04"]').count(),0);await d.click('[data-edit="balance-check-2027-04"]')
+    assert.deepEqual(await d.evaluate(()=>{const f=$('activityForm').elements;return[f.transaction_date.value,f.amount.value,f.account_id.value,f.account_id.options.length]}),['2027-04-30','300000','wallet',1])
+    await d.fill('[name=amount]','120000');await d.selectOption('[name=category_id]','fun');await d.fill('[name=note]','Parking');await d.click('.modal .btn-primary');await done()
+    assert.deepEqual([await spent(),await d.evaluate(()=>cashShortfall('2027-04'))],[before+300000,180000]);assert.equal(v.requests.at(-2).action,'addTransaction')
+    await d.evaluate(()=>{S.masked=true;renderApp()});assert.doesNotMatch(await d.innerText('#page'),/180.000/);await d.evaluate(()=>{S.masked=false})
+    await save(400000);assert.deepEqual([await spent(),await d.evaluate(()=>cashShortfall('2027-04'))],[before+120000,0]);assert.deepEqual(v.problems,[]);await v.close()}
 })
 await test('Home, Credit cards, a card and back again; a tab clears the steps',async()=>{
   await go(p,'home');await p.click('.link-btn[data-open="cards"]');const last=p.locator('#page [data-card-open="cc_two"], #page [data-card-view="cc_two"]').first();await last.click();assert.equal(await at(p),'cards|cc_two||2')
@@ -129,8 +142,8 @@ await test('reduced transparency and reduced motion; no color-mix and no blur',a
   await e.context().close()
 })
 await test('one version everywhere, and every file it needs is kept for offline',async()=>{
-  const html=readFileSync('index.html','utf8'),worker=readFileSync('service-worker.js','utf8');assert.match(worker,/CACHE = 'portos-os-v13-3-2'/);for(const file of ['styles.css','look.css','desk.css','cards.js','home.js','desk.js','app.js']){assert.ok(html.includes(`${file}?v=13.3.2`),file);assert.ok(worker.includes(`./${file}?v=13.3.2`),file)}
-  assert.equal([...(html+worker).matchAll(/\?v=([\d.]+)/g)].filter(m=>m[1]!=='13.3.2').length,0);assert.match(await p.evaluate(()=>APP_VERSION),/13\.3\.2/)
+  const html=readFileSync('index.html','utf8'),worker=readFileSync('service-worker.js','utf8');assert.match(worker,/CACHE = 'portos-os-v13-4-0'/);for(const file of ['styles.css','look.css','desk.css','cards.js','home.js','desk.js','app.js']){assert.ok(html.includes(`${file}?v=13.4.0`),file);assert.ok(worker.includes(`./${file}?v=13.4.0`),file)}
+  assert.equal([...(html+worker).matchAll(/\?v=([\d.]+)/g)].filter(m=>m[1]!=='13.4.0').length,0);assert.match(await p.evaluate(()=>APP_VERSION),/13\.4\.0/)
 })
 assert.deepEqual(w.problems,[]);await w.close()
 
@@ -147,11 +160,11 @@ await test('an older script without the card menu: no card entries anywhere',asy
 await test('offline after one visit'+(old?', and the update from the version before':''),async()=>{
   const e=await world(),c=await e.browser.newContext({viewport:{width:390,height:850}});if(old)e.serve(old)
   const d=await c.newPage();await d.goto(e.origin+'/index.html');await d.waitForTimeout(2000);await d.waitForFunction(()=>document.readyState==='complete'&&!!navigator.serviceWorker.controller) // The first visit reloads itself once, as before.
-  if(old){assert.match(await d.evaluate(()=>APP_VERSION),/13\.3\.1/);e.serve('.')
+  if(old){assert.match(await d.evaluate(()=>APP_VERSION),/13\.3\.2/);e.serve('.')
     // The same steps as in Settings: Check for updates, then Update now. The page then reloads itself.
     await d.evaluate(()=>{checkForAppUpdate()});await d.waitForFunction(()=>S.updateAvailable&&!!portosWaitingWorker);await d.evaluate(()=>applyPortosUpdate()).catch(()=>{})
-    await d.waitForFunction(()=>typeof APP_VERSION==='string'&&APP_VERSION.includes('13.3.2'),null,{timeout:10000});await d.waitForTimeout(500)
+    await d.waitForFunction(()=>typeof APP_VERSION==='string'&&APP_VERSION.includes('13.4.0'),null,{timeout:10000});await d.waitForTimeout(500)
   }
-  assert.deepEqual(await d.evaluate(()=>caches.keys()),['portos-os-v13-3-2']);await c.setOffline(true);await d.reload();assert.match(await d.evaluate(()=>APP_VERSION),/13\.3\.2/);assert.equal(await d.evaluate(async()=>typeof renderHome+(await fetch('icons/bank-bni.svg')).status),'function200');await e.close()
+  assert.deepEqual(await d.evaluate(()=>caches.keys()),['portos-os-v13-4-0']);await c.setOffline(true);await d.reload();assert.match(await d.evaluate(()=>APP_VERSION),/13\.4\.0/);assert.equal(await d.evaluate(async()=>typeof renderHome+(await fetch('icons/bank-bni.svg')).status),'function200');await e.close()
 })
 console.log(`${count} browser tests passed`)
