@@ -65,6 +65,14 @@ await test('missing cash: counted after the check, moved to a category without c
     await d.evaluate(()=>{S.masked=true;renderApp()});assert.doesNotMatch(await d.innerText('#page'),/180.000/);await d.evaluate(()=>{S.masked=false})
     await save(400000);assert.deepEqual([await spent(),await d.evaluate(()=>cashShortfall('2027-04'))],[before+120000,0]);assert.deepEqual(v.problems,[]);await v.close()}
 })
+await test('Set category: no date outside the month checked or after the check, and no more than what is added',async()=>{
+  // Checked on the 1st, in the middle of a month, after an early previous check, and with a part already posted.
+  for(const [observed,previous,posted,last,most] of [['2027-05-01','2027-04-01',0,'2027-04-30',300000],['2027-04-20','2027-04-01',0,'2027-04-20',300000],['2027-05-01','2027-03-10',0,'2027-04-30',300000],['2027-05-01','2027-04-01',200000,'2027-04-30',100000]]){const v=await world(),d=await v.open(390)
+    await d.evaluate(([observed,previous,posted])=>{S.data.accountBalances=S.data.accountBalances.filter(b=>b.account_id!=='wallet').concat([['2027-03',400000,previous],['2027-04',100000,observed]].map(([reporting_month,actual_balance,balance_observed_date])=>({reporting_month,account_id:'wallet',actual_balance,balance_observed_date})));if(posted)S.data.transactions.push({transaction_id:'p',transaction_type:'expense',category_id:'cash_unaccounted',account_id:'wallet',amount:posted,transaction_date:'2027-04-10',reporting_month:'2027-04',note:'Wallet reconciliation Apr 2027'});S.month='2027-04';navigateToPage('transactions')},[observed,previous,posted])
+    await d.click('[data-edit="balance-check-2027-04"]');const next=x=>new Date(Date.parse(x)+864e5).toISOString().slice(0,10),from=v.requests.length
+    for(const [name,wrong,right] of [['transaction_date','2027-03-31','2027-04-01'],['transaction_date',next(last),last],['amount',String(most+1),String(most)]]){await d.fill(`[name=${name}]`,wrong);await d.click('.modal .btn-primary');await d.waitForTimeout(50);assert.equal(await d.evaluate(()=>$('activityForm').checkValidity()),false,wrong);assert.equal(v.requests.length,from,wrong);await d.fill(`[name=${name}]`,right);assert.equal(await d.evaluate(()=>$('activityForm').checkValidity()),true,right)}
+    await v.close()}
+})
 await test('Home, Credit cards, a card and back again; a tab clears the steps',async()=>{
   await go(p,'home');await p.click('.link-btn[data-open="cards"]');const last=p.locator('#page [data-card-open="cc_two"], #page [data-card-view="cc_two"]').first();await last.click();assert.equal(await at(p),'cards|cc_two||2')
   await p.goBack();assert.equal(await at(p),'cards|cards||1');await p.goBack();assert.equal(await at(p),'home|||0')
