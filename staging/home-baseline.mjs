@@ -9,7 +9,7 @@ const read=(dir,file)=>readFileSync(join(dir,file),'utf8')
 for(const file of ['apps-script.gs','styles.css'])assert.equal(read('.',file),read(base,file),file)
 // Top-level statements, by name. A statement runs until the next line that starts a new one.
 const parts=text=>{const out={};let name='start';for(const line of text.split('\n')){if(line.startsWith('//'))continue;const m=line.match(/^(?:async )?(?:function|const|let) ([\w$]+)/);if(m)name=m[1];out[name]=(out[name]||'')+line+'\n'}return out}
-const allowed={'app.js':['start','APP_VERSION','transactions','isPostedCashGap','CASH_SHORTFALL_START','cashShortfall','cashShortfallRows','shortfallCounts','openShortfall','openEditTransaction','cashReconciliationHtml','openBalance','reportReadinessHtml','txHtml'],'cards.js':[],'home.js':[],'desk.js':[]}
+const allowed={'app.js':['start','APP_VERSION','transactions','isPostedCashGap','CASH_SHORTFALL_START','shortfallCheck','cashShortfall','cashShortfallRows','shortfallCounts','openShortfall','openEditTransaction','cashReconciliationHtml','openBalance','reportReadinessHtml','txHtml'],'cards.js':[],'home.js':[],'desk.js':[]}
 let same=0
 for(const [file,names] of Object.entries(allowed)){
   const [old,now]=[base,'.'].map(dir=>parts(read(dir,file)))

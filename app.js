@@ -379,8 +379,10 @@ function unaccountedText(gap){return gap?`Unaccounted ${gap>0?'+':'−'}Rp\u00a0
 // It is worked out from the check each time and never saved. Shortfalls posted by earlier versions are expenses already
 // and are taken off. A bank account is left out: a difference there can be a transfer that was not recorded.
 const CASH_SHORTFALL_START='2026-12';
+// A check dated before its month says nothing about that month, so it is left out.
+function shortfallCheck(month){return month<CASH_SHORTFALL_START?undefined:(S.data?.accountBalances||[]).filter(b=>b.reporting_month===month&&key(b.account_id)==='wallet'&&hasCheckedAmount(b)&&!(b.balance_observed_date&&String(b.balance_observed_date).slice(0,7)<month)).at(-1)}
 function cashShortfall(month){
-  if(month<CASH_SHORTFALL_START||!(S.data?.accountBalances||[]).some(b=>b.reporting_month===month&&key(b.account_id)==='wallet'&&hasCheckedAmount(b)))return 0;
+  if(!shortfallCheck(month))return 0;
   const missing=-(unaccountedFor(month).wallet||0);if(missing<=0)return 0;
   const since=balancesForMonth(month,month).wallet.anchor;
   const posted=(S.data?.transactions||[]).filter(t=>isPostedCashGap(t)&&t.reporting_month>since&&t.reporting_month<=month).reduce((s,t)=>s+n(t.amount),0);
@@ -388,11 +390,11 @@ function cashShortfall(month){
 }
 function cashShortfallRows(month){
   const amount=cashShortfall(month);if(!amount)return [];
-  const checked=(S.data?.accountBalances||[]).filter(b=>b.reporting_month===month&&key(b.account_id)==='wallet'&&hasCheckedAmount(b)).at(-1),observed=String(checked?.balance_observed_date||'').slice(0,10);
+  const observed=String(shortfallCheck(month).balance_observed_date||'').slice(0,10);
   const day=observed.slice(0,7)===month?observed:`${month}-${String(new Date(Number(month.slice(0,4)),Number(month.slice(5,7)),0).getDate()).padStart(2,'0')}`;
   return [{transaction_id:`balance-check-${month}`,from_balance_check:true,transaction_type:'expense',category_id:'cash_unaccounted',account_id:'wallet',amount,transaction_date:day,reporting_month:month,created_timestamp:observed||day,note:'Cash shortfall'}];
 }
-function shortfallCounts(id,month,gap){return key(id)==='wallet'&&gap<0&&month>=CASH_SHORTFALL_START}
+function shortfallCounts(id,month,gap){return key(id)==='wallet'&&gap<0&&!!shortfallCheck(month)}
 function outstandingReceivables(asOfMonth){return (S.data?.receivables||[]).map(r=>{const createdMonth=String(r.origination_date||'').slice(0,7);const outTx=(S.data?.transactions||[]).filter(t=>t.receivable_id===r.receivable_id&&key(t.transaction_type)==='receivable_out'&&t.reporting_month<=asOfMonth);if(!outTx.length&&createdMonth&&createdMonth>asOfMonth)return null;const outs=outTx.reduce((s,t)=>s+n(t.amount),0)||(createdMonth&&createdMonth<=asOfMonth?n(r.original_amount):0);if(!outs)return null;const paid=(S.data?.transactions||[]).filter(t=>t.receivable_id===r.receivable_id&&key(t.transaction_type)==='receivable_settlement'&&t.reporting_month<=asOfMonth).reduce((s,t)=>s+n(t.amount),0);const amount=Math.max(0,outs-paid);return{...r,outstanding:amount,status:amount===0?'Settled':amount<outs?'Partially Paid':'Open'}}).filter(r=>r&&r.outstanding>0)}
 function valuationSortKey(v,index){return `${String(v.statement_received_date||v.value_observed_date||'0000-00-00')}|${String(v.valuation_id||'')}|${String(index).padStart(6,'0')}`}
 function latestValuationRecord(rows){return rows.map((v,i)=>({v,i})).sort((a,b)=>valuationSortKey(a.v,a.i).localeCompare(valuationSortKey(b.v,b.i))).at(-1)?.v}
