@@ -44,11 +44,13 @@ await test('a long total and a loss fit beside the arrow at 360 px',async()=>{
 if(old)await test('Home shows the same amounts as the version before, also with hidden values',async()=>{
   for(const [width,list] of [[390,['.home-hero .hero-value','.home-growth','.home-forecast']],[1280,['.desk-own','#deskSide']]]){const pages=await Promise.all(['.',old].map(async root=>{const f=await world({root}),d=await f.open(width),out=[];for(const masked of [false,true])out.push(await d.evaluate(([masked,list])=>{S.masked=masked;renderApp();return list.map(s=>q(s).innerText)},[masked,list]));await f.close();return out}));assert.deepEqual(pages[0],pages[1]);assert.match(pages[0][0][0],/Rp \d/)}
 })
-await test('Transactions: search and filters are no larger than the list, light and dark; entry forms keep 16 px',async()=>{
-  for(const [width,scheme] of [[360,'light'],[412,'dark'],[1280,'light']]){const d=await w.open(width,{scheme});await d.evaluate(()=>navigateToPage('transactions'));
+await test('Transactions: search and filters are no larger than the list, light and dark; entry forms, Settings and the lock screen keep 16 px',async()=>{
+  for(const [width,scheme] of [[360,'light'],[412,'dark'],[800,'light'],[1280,'dark']]){const d=await w.open(width,{scheme});await d.evaluate(()=>navigateToPage('transactions'));
     const r=await d.evaluate(()=>{const size=e=>parseFloat(getComputedStyle(e).fontSize),row=q('.txn-title')||q('#page td');return{row:size(row),fields:qa('#txnSearch,.txn-filters select').map(e=>[size(e),e.getBoundingClientRect().height]),over:document.documentElement.scrollWidth-innerWidth}});assert.equal(r.fields.length,6);assert.ok(r.fields.every(([f,h])=>f===13&&f<=r.row&&h>=44),JSON.stringify(r));assert.equal(r.over,0)
-    await d.fill('#txnSearch','Internet');await d.click('#txnSearchForm button');assert.match(await d.innerText('#page'),/Showing 1–1 of 1/);await d.click('#clearTxnFilters');await d.selectOption('#txnType','income');assert.match(await d.innerText('#page'),/Showing 1–1 of 1/)
-    await d.evaluate(()=>openTransactionForm('expense'));assert.equal(await d.evaluate(()=>getComputedStyle(q('.modal [name=amount]')).fontSize),'16px');await d.context().close()}
+    const gap=()=>d.evaluate(()=>q('.txn-filters').getBoundingClientRect().top-Math.max(...[...q('.txn-feed-summary').children].map(e=>e.getBoundingClientRect().bottom)));assert.ok(await gap()>=8,`${width} gap ${await gap()}`)
+    await d.fill('#txnSearch','Internet');await d.click('#txnSearchForm button');assert.match(await d.innerText('#page'),/Showing 1–1 of 1/);assert.ok(await gap()>=8,`${width} gap with Clear filters`);await d.click('#clearTxnFilters');await d.selectOption('#txnType','income');assert.match(await d.innerText('#page'),/Showing 1–1 of 1/)
+    await d.evaluate(()=>openTransactionForm('expense'));assert.equal(await d.evaluate(()=>getComputedStyle(q('.modal [name=amount]')).fontSize),'16px')
+    const other=await d.evaluate(()=>{const sizes=s=>qa(s).map(e=>parseFloat(getComputedStyle(e).fontSize));navigateToPage('settings');const settings=sizes('#page select');renderLock();return[settings,sizes('#lockHost input')]});assert.ok(other.every(list=>list.length&&list.every(x=>x>=16)),JSON.stringify(other));await d.context().close()}
 })
 await test('Home, Credit cards, a card and back again; a tab clears the steps',async()=>{
   await go(p,'home');await p.click('.link-btn[data-open="cards"]');const last=p.locator('#page [data-card-open="cc_two"], #page [data-card-view="cc_two"]').first();await last.click();assert.equal(await at(p),'cards|cc_two||2')
@@ -148,7 +150,7 @@ await test('offline after one visit'+(old?', and the update from the version bef
   if(old){assert.match(await d.evaluate(()=>APP_VERSION),/13\.3\.1/);e.serve('.')
     // The same steps as in Settings: Check for updates, then Update now. The page then reloads itself.
     await d.evaluate(()=>{checkForAppUpdate()});await d.waitForFunction(()=>S.updateAvailable&&!!portosWaitingWorker);await d.evaluate(()=>applyPortosUpdate()).catch(()=>{})
-    await d.waitForFunction(()=>APP_VERSION.includes('13.3.2'),null,{timeout:10000});await d.waitForTimeout(500)
+    await d.waitForFunction(()=>typeof APP_VERSION==='string'&&APP_VERSION.includes('13.3.2'),null,{timeout:10000});await d.waitForTimeout(500)
   }
   assert.deepEqual(await d.evaluate(()=>caches.keys()),['portos-os-v13-3-2']);await c.setOffline(true);await d.reload();assert.match(await d.evaluate(()=>APP_VERSION),/13\.3\.2/);assert.equal(await d.evaluate(async()=>typeof renderHome+(await fetch('icons/bank-bni.svg')).status),'function200');await e.close()
 })

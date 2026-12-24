@@ -41,15 +41,17 @@ for(const [width,scheme] of [[390,'light'],[390,'dark'],[1280,'light']]){
   console.log('ok',width,scheme,'the report looks the same, on screen and in print')
 }
 // Chromium draws blurred glass with differences of up to 3 of 255 between two pictures of one and the same page, so 4 is allowed.
+// The tall side menu differs by up to 10 in the same way, so the wide pages are compared without blur.
 const reader=await now.browser.newPage(),apart=(a,b)=>a.equals(b)?0:reader.evaluate(async list=>{const [a,b]=await Promise.all(list.map(async x=>{const i=new Image();i.src='data:image/png;base64,'+x;await i.decode();const c=document.createElement('canvas');c.width=i.width;c.height=i.height;const g=c.getContext('2d');g.drawImage(i,0,0);return g.getImageData(0,0,i.width,i.height)}));if(a.width!==b.width||a.height!==b.height)return 255;let most=0;for(let i=0;i<a.data.length;i++)most=Math.max(most,Math.abs(a.data[i]-b.data[i]));return most},[a,b].map(x=>x.toString('base64')))
-// On a phone the same pages are also the same pictures. Settings shows the version, and the transaction list has smaller text in its search and filters, so it is taken off the other pages.
-await Promise.all([360,390,412].map(async width=>{
+// On a phone and on a wide screen the same pages are also the same pictures. Settings and the side menu show the version, and the transaction list has smaller text in its search and filters, so it is taken off the other pages.
+for(const widths of [[360,390,412],[1280]])await Promise.all(widths.map(async width=>{
   const pages=await Promise.all([old,now].map(w=>w.open(width)))
+  for(const p of pages)await p.addStyleTag({content:'.txn-feed-card{display:none!important}.sidebar .version{visibility:hidden}'+(width>=980?'*{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}':'')})
   for(const page of ['home','budgets','cash','investments','cards','owed','analysis','all','dashboard','monthly','portfolio']){
-    const [a,b]=await Promise.all(pages.map(async p=>{await p.evaluate(page=>{S.data.lastSync='';navigateToPage(page);document.getElementById('toastHost').innerHTML='';document.querySelectorAll('.txn-feed-card').forEach(e=>e.remove());window.scrollTo(0,0)},page);await p.waitForTimeout(350);return p.screenshot({fullPage:true})}))
+    const [a,b]=await Promise.all(pages.map(async p=>{await p.evaluate(page=>{S.data.lastSync='';navigateToPage(page);document.getElementById('toastHost').innerHTML='';window.scrollTo(0,0)},page);await p.waitForTimeout(350);await p.evaluate(()=>Promise.all(document.getAnimations().map(a=>a.finished.catch(()=>{}))));return p.screenshot({fullPage:true})}))
     const most=await apart(a,b);assert(most<=4,`${page} at ${width} looks different, by ${most}`)
   }
-  console.log('ok',width,'the phone pages are the same pictures')
+  console.log('ok',width,'the pages are the same pictures')
 }))
 const sent=[]
 for(const w of [old,now]){
