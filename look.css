@@ -1,4 +1,4 @@
-/* PortOS look · OS v13.3.1. Loaded after styles.css. Appearance only: nothing is hidden here.
+/* PortOS look · OS v13.3.2. Loaded after styles.css. Appearance only: nothing is hidden here.
    One glass look for the whole app: soft color behind everything, clear panels on top.
    Text 28, 20, 15, 13 and 12 px (16 px in form fields). Spacing in steps of 4.
    Only the bars, the stacks of cards and the forms blur what is behind them.
@@ -93,10 +93,13 @@ select option,select optgroup{background:var(--solid);color:var(--ink)}
 .look .txn-actions,.look .inline-actions{gap:8px}
 .look .card-tap,.modal .card-tap{min-height:44px;border-radius:22px}
 .look .txn-quick-filter{position:relative;min-height:36px;border-radius:18px;font-size:13px}.look .txn-quick-filter::after{content:"";position:absolute;inset:-5px}
-.look .txn-search input{height:44px;font-size:16px}.look .txn-search .small-btn{min-height:44px;border-radius:22px}
+.look .txn-search input{height:44px}.look .txn-search .small-btn{min-height:44px;border-radius:22px}
 .look select,.modal .field select,.modal .field input{padding:0 12px}
 .look select,.modal select,.modal input,.public-card input,.lock-card input:not(.pin-input){font-size:16px}
-.look .filters select{height:44px;padding:0 12px}.look .txn-quick-filters{margin-top:8px}
+.look .filters select{height:44px;padding:0 12px}
+/* Search and filters are read together with the list under them, so they have its small text size. Entry forms keep 16 px. */
+.look .txn-search input,.look .txn-filters select{font-size:13px}.look .txn-feed-toolbar{margin-bottom:8px}
+.look .txn-quick-filters{margin-top:8px}
 .look select,.look .txn-search input{border-color:var(--line-strong);background-color:var(--surface);box-shadow:inset 0 1px 2px rgba(14,27,42,.05)}
 .link-btn{position:relative;flex:none;min-height:36px;margin:-8px 0;padding:0;border:0;background:none;color:var(--accent);font:500 13px/18px var(--font)}
 .link-btn::after{content:"";position:absolute;inset:-4px -8px}
