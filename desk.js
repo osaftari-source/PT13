@@ -140,7 +140,7 @@ const reserveNote=data=>{const text=reserveSentence(data);return text?`<p class=
 
 /* ---------- Home ---------- */
 function budgetTableRows(rows,month,{centre=false}={}){
-  return rows.map(r=>({cells:[`${esc(r.label)}${centre?`<small>${esc(costCentreLabel(r.costCentre))}</small>`:''}${levelTag(r.actual,r.plan)}`,budgetBar(r.actual,r.plan,month),compact(r.actual),compact(r.plan),`<b class="${leftTone(r.left)}">${leftText(r.left)}</b>`]}));
+  return rows.map(r=>({cells:[`${esc(categoryShortName(r.id))}${centre?`<small>${esc(costCentreLabel(r.costCentre))}</small>`:''}${levelTag(r.actual,r.plan)}`,budgetBar(r.actual,r.plan,month),compact(r.actual),compact(r.plan),`<b class="${leftTone(r.left)}">${leftText(r.left)}</b>`]}));
 }
 function investmentTableHtml(month,data){
   const list=data.groups.flatMap(g=>g.holdings.filter(h=>h.kind==='investment').map(h=>({...h,institution:g.name}))).sort((a,b)=>b.amount-a.amount||String(a.label).localeCompare(String(b.label))),total=data.groups.reduce((s,g)=>s+g.investmentSubtotal,0);
@@ -166,7 +166,7 @@ function deskHome(){
 /* ---------- Transactions ---------- */
 function transactionTableHtml(list){
   const day=t=>{const d=new Date(`${String(t.transaction_date).slice(0,10)}T00:00:00`);return Number.isNaN(d.getTime())?'':d.toLocaleDateString('en-GB',{day:'numeric',month:'short'})};
-  const account=t=>['transfer','reallocation'].includes(key(t.transaction_type))?'':displayAcc(t.account_id),category=t=>t.category_id?`${esc(displayCat(t.category_id))}<small>${esc(costCentreLabel(costCentreIdForCategory(t.category_id)))}</small>`:esc(key(t.transaction_type).replace(/_/g,' ').replace(/^./,c=>c.toUpperCase()));
+  const account=t=>['transfer','reallocation'].includes(key(t.transaction_type))?'':displayAcc(t.account_id),category=t=>t.category_id?`${esc(categoryShortName(t.category_id))}<small>${esc(costCentreLabel(costCentreIdForCategory(t.category_id)))}</small>`:esc(key(t.transaction_type).replace(/_/g,' ').replace(/^./,c=>c.toUpperCase()));
   const tone=t=>['income','card_refund','receivable_settlement'].includes(key(t.transaction_type))?'pos':'';
   return deskTable('Transactions',[['Transaction'],['Date'],['Category'],['Account'],['Amount','num']],list.map(t=>({attrs:'data-row',cells:[`<button type="button" class="row-button" data-pick="${esc(t.transaction_id)}" aria-pressed="${S.deskTxn===t.transaction_id}">${esc(transactionTitle(t))}</button>`,day(t),category(t),esc(account(t)||''),`<b class="${tone(t)}">${money(t.amount)}</b>`]})),{cls:'transaction-table'});
 }
@@ -314,7 +314,7 @@ function renderAnalysis(){
   const before=monthLabel(addMonths(month,-1)),rows=analysisRows(month),peak=Math.max(1,...rows.flatMap(r=>[r.now,r.last])),sum=pick=>rows.reduce((s,r)=>s+r[pick],0),tx=transactions(month),sinking=sinkingSummaryLineHtml(month),kinds=spendKindData(month);
   // A category with more refunds than spending has no bar. Its amount says so.
   const bars=r=>S.masked?'':`<span class="pair" aria-hidden="true"><i style="width:${(Math.max(0,r.now)/peak*100).toFixed(1)}%"></i><i class="before" style="width:${(Math.max(0,r.last)/peak*100).toFixed(1)}%"></i></span>`;
-  const table=rows.length?tableCard(deskTable('Spending by category',[['Category'],[`<span class="pair-key"><i></i>${esc(monthLabel(month))}<i class="before"></i>${esc(before)}</span>`],[esc(monthLabel(month)),'num'],[esc(before),'num'],['Difference','num']],rows.map(r=>({cells:[`${esc(displayCat(r.id))}<small>${esc(costCentreLabel(costCentreIdForCategory(r.id)))}</small>`,bars(r),`<b>${compact(r.now)}</b>`,compact(r.last),signed(r.now-r.last)]})),{cls:'analysis-table',foot:['Total','',compact(sum('now')),compact(sum('last')),signed(sum('now')-sum('last'))]})):'<div class="card empty">No spending recorded in these two months.</div>';
+  const table=rows.length?tableCard(deskTable('Spending by category',[['Category'],[`<span class="pair-key"><i></i>${esc(monthLabel(month))}<i class="before"></i>${esc(before)}</span>`],[esc(monthLabel(month)),'num'],[esc(before),'num'],['Difference','num']],rows.map(r=>({cells:[`${esc(categoryShortName(r.id))}<small>${esc(costCentreLabel(costCentreIdForCategory(r.id)))}</small>`,bars(r),`<b>${compact(r.now)}</b>`,compact(r.last),signed(r.now-r.last)]})),{cls:'analysis-table',foot:['Total','',compact(sum('now')),compact(sum('last')),signed(sum('now')-sum('last'))]})):'<div class="card empty">No spending recorded in these two months.</div>';
   $('page').innerHTML=`<div class="desk-columns"><div>${deskTitle('Where the money went',isCurrentMonth(month)?`${esc(monthLabel(month))} so far, against all of ${esc(before)}`:`${esc(monthLabel(month))} against ${esc(before)}`)}${table}
   <section class="mfc-analysis">${mfcSection('mfc-expense','Expense breakdown, with plans',`<div class="card expense-breakdown-card">${expenseBreakdownHtml(exp)}</div>`)}${month>='2026-12'?mfcSection('mfc-spending','Daily and weekly spending rate',spendingRateHtml(exp,rate),true):''}</section></div>
   <div>${deskTitle('By cost centre')}${compositionBarsHtml(exp)}${deskTitle('By kind of spending')}${spendKindPanelHtml(month)}${Math.abs(kinds.total-exp.total)>1?'<p class="desk-note">These kinds may not add up to the total: they also cover other money spent, and leave out kinds with only refunds.</p>':''}
