@@ -178,7 +178,7 @@ function renderCash(){
 }
 function budgetRow(r,month){
   const note=r.id==='credit_card'&&!bool(maps().categories[r.id]?.allow_transaction_entry)?'<small>Old card payments. Card purchases now count in their own budgets.</small>':'';
-  return `<div class="budget-row"><div class="budget-head"><span>${esc(r.label)}${levelTag(r.actual,r.plan)}</span><b class="${leftTone(r.left)}">${leftText(r.left)}</b></div>${budgetBar(r.actual,r.plan,month)}<small>${compact(r.actual)} of ${compact(r.plan)} spent</small>${note}</div>`;
+  return `<div class="budget-row"><div class="budget-head"><span>${esc(categoryShortName(r.id))}${levelTag(r.actual,r.plan)}</span><b class="${leftTone(r.left)}">${leftText(r.left)}</b></div>${budgetBar(r.actual,r.plan,month)}<small>${compact(r.actual)} of ${compact(r.plan)} spent</small>${note}</div>`;
 }
 function renderBudgets(){
   const month=S.month,b=leftToSpend(month),order=id=>{const i=COST_CENTRE_ORDER.findIndex(x=>x[0]===id);return i<0?999:i},rank=r=>categorySortValue(maps().categories[r.id]||{});
