@@ -1,4 +1,4 @@
-/* PortOS look · OS v13.6.0. Loaded after styles.css. Appearance only: nothing is hidden here.
+/* PortOS look · OS v13.6.1. Loaded after styles.css. Appearance only: nothing is hidden here.
    One glass look for the whole app: soft color behind everything, clear panels on top.
    Text 28, 20, 15, 13 and 12 px (16 px in form fields). Spacing in steps of 4.
    Only the bars, the stacks of cards and the forms blur what is behind them.
@@ -60,8 +60,9 @@ select option,select optgroup{background:var(--solid);color:var(--ink)}
 .look .hero{border:1px solid var(--card-edge);border-radius:var(--r-card);padding:16px;color:var(--ink);box-shadow:var(--card-shadow);--hero-ink:var(--ink);--hero-muted:var(--stack-sub);--hero-soft:var(--stack-sub);
   background:radial-gradient(120% 90% at 8% 0,rgba(255,255,255,var(--shine)),transparent 46%),linear-gradient(135deg,color-mix(in srgb,var(--accent) var(--hero-tint),transparent),color-mix(in srgb,var(--teal) 16%,transparent) 70%,color-mix(in srgb,var(--accent) var(--hero-tint),transparent)),var(--surface)}
 .look .hero .metric-label,.look .hero .basis,.look .hero .hero-principal-line{color:var(--stack-sub)}
-.look .share-bar span,.look .share-legend i{filter:brightness(0) opacity(.75)}
-[data-theme="dark"] .look .share-bar span,[data-theme="dark"] .look .share-legend i{filter:none}
+.look .share-bar span,.look .share-key{filter:brightness(0) opacity(.75)}
+[data-theme="dark"] .look .share-bar span,[data-theme="dark"] .look .share-key{filter:none}
+.share-key{display:inline-block;width:10px;height:10px;margin-right:8px;border-radius:3px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.3)}
 .look .hero-value{font-size:28px;line-height:34px;font-weight:700;letter-spacing:-.02em}
 .look .section-title{margin:24px 0 8px;font-size:15px;line-height:20px;align-items:center}
 .look .section-title span{font-size:12px;line-height:16px}

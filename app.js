@@ -1,6 +1,6 @@
 'use strict';
-/* PortOS OS v13.6.0 — Monthly Financial Command Centre. */
-const APP_VERSION='OS v13.6.0';
+/* PortOS OS v13.6.1 — Monthly Financial Command Centre. */
+const APP_VERSION='OS v13.6.1';
 const K={endpoint:'pt13_endpoint',token:'pt13_token',cache:'pt13_cache',pin:'pt13_pin_hash',salt:'pt13_pin_salt',mask:'pt13_values_masked',unlocked:'pt13_unlocked_until',away:'pt13_away_at',theme:'pt13_theme',menu:'pt13_menu_closed'};
 const SESSION_MS=5*60*1000, AWAY_MS=60*1000;
 function uiIcon(name){
@@ -732,9 +732,11 @@ function dashboardHoldingBasis(h){
 }
 function dashboardPortfolioSummaryHtml(month){
   const data=dashboardInstitutionSummaryData(month),active=data.groups.filter(g=>Math.abs(n(g.subtotal))>0.000001||g.holdings.length>0),shares=active.filter(g=>n(g.subtotal)>0),grand=shares.reduce((t,g)=>t+n(g.subtotal),0),opacities=['.92','.62','.38','.24','.16','.10'];
-  const shareBar=shares.length?`<div class="share-bar" role="img" aria-label="Institution allocation">${shares.map((g,i)=>`<span style="width:${grand?Math.max(0,n(g.subtotal)/grand*100):0}%;background:rgba(255,255,255,${opacities[i%opacities.length]})" title="${esc(g.name)}"></span>`).join('')}</div><div class="share-legend">${shares.map((g,i)=>`<div class="lg"><span><i style="background:rgba(255,255,255,${opacities[i%opacities.length]})"></i>${esc(g.name)}</span><strong>${compact(g.subtotal)}</strong></div>`).join('')}</div>`:'';
+  const shareBar=shares.length?`<div class="share-bar" role="img" aria-label="Institution allocation">${shares.map((g,i)=>`<span style="width:${grand?Math.max(0,n(g.subtotal)/grand*100):0}%;background:rgba(255,255,255,${opacities[i%opacities.length]})" title="${esc(g.name)}"></span>`).join('')}</div>`:'';
+  // The list below the bar names each part, with the same color.
+  const share=g=>`<i class="share-key" aria-hidden="true" style="${shares.includes(g)?`background:rgba(255,255,255,${opacities[shares.indexOf(g)%opacities.length]})`:'visibility:hidden'}"></i>`;
   const delta=Math.abs(data.unrealised)>0.000001?`<div class="hero-principal-line"><span>Principal basis ${compactUnit(data.principalTotal,'M')}</span><span class="${data.unrealised<0?'neg':'pos'}">unrealised ${S.masked?'Rp ••••••':`${data.unrealised<0?'−':'+'}${compact(Math.abs(data.unrealised))}`}</span></div>`:'';
-  const holdings=active.map(g=>`<details class="dashboard-institution-row"><summary><span class="dashboard-institution-summary-copy"><span class="dashboard-institution-name">${esc(g.name)}</span><small>${esc(g.basis)}</small></span><strong>${compact(g.subtotal)}</strong></summary><div class="dashboard-institution-holdings">${g.holdings.length?g.holdings.map(h=>{
+  const holdings=active.map(g=>`<details class="dashboard-institution-row"><summary><span class="dashboard-institution-summary-copy"><span class="dashboard-institution-name">${share(g)}${esc(g.name)}</span><small>${esc(g.basis)}</small></span><strong>${compact(g.subtotal)}</strong></summary><div class="dashboard-institution-holdings">${g.holdings.length?g.holdings.map(h=>{
     const marketBasis=dashboardHoldingBasis(h);
     const action=h.kind==='investment'&&tracksReconciliationValue(h.id)?`<div class="dashboard-market-action"><button type="button" class="small-btn" data-market-value="${esc(h.id)}" data-market-month="${esc(month)}">Update market value</button></div>`:'';
     return `<div class="dashboard-holding-row"><span><span class="dashboard-holding-name">${esc(h.label)}</span><small>${marketBasis}</small></span><strong>${compact(h.amount)}</strong>${action}</div>`;
