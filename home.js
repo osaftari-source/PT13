@@ -28,8 +28,18 @@ function leftToSpend(month){
   const budgets=rows.filter(r=>r.plan>0).map(r=>({...r,left:r.plan-r.actual})),others=rows.filter(r=>!(r.plan>0)&&r.actual-r.plan!==0).map(r=>({...r,spent:r.actual-r.plan}));
   return{month,comparison:data.comparison,budgets,others,plan:sum(budgets,r=>r.plan),spent:sum(budgets,r=>r.actual),left:sum(budgets,r=>r.left),outside:sum(others,r=>r.spent),consumption:data.consumption};
 }
+/* Budgets marked "fixed" in the Sheet are bills: what is left of them still has to be paid, so it is not free to spend.
+   A bill that went over takes from the free part. free + toCome = left. There is no split for a month that is over, without both kinds of budget, or before
+   the household items start, because the earlier groups mix bills with daily spending. */
+const isBillBudget=id=>key(maps().categories[key(id)]?.behaviour)==='fixed';
+function budgetSplit(b){
+  const bills=b.budgets.filter(r=>isBillBudget(r.id));if(!b.comparison||!bills.length||b.month<HOUSEHOLD_START||isPastMonth(b.month))return null;
+  const waiting=bills.filter(r=>r.left>0),toCome=waiting.reduce((s,r)=>s+r.left,0),over=bills.reduce((s,r)=>s+Math.max(0,-r.left),0),plan=b.plan-bills.reduce((s,r)=>s+r.plan,0),free=b.left-toCome;if(!(plan>0))return null;
+  return{free,toCome,over,plan,used:plan-free,waiting:waiting.sort((x,y)=>y.left-x.left||x.label.localeCompare(y.label))};
+}
 const budgetLevel=(used,plan)=>used>plan?'over':used>=plan*.85?'near':'ok';
 const leftText=left=>left<0&&!S.masked?`Over by ${compact(-left)}`:`${compact(left)} left`;
+const billTag=(r,split)=>split&&r.left>0&&isBillBudget(r.id)?`${compact(r.left)} to come`:leftText(r.left);
 const leftTone=left=>left<0&&!S.masked?'neg':'';
 // Words, not only color. Hidden values hide them too, because they say how much was used.
 const levelTag=(used,plan)=>S.masked||budgetLevel(used,plan)!=='near'?'':'<em class="level-tag">Almost used</em>';
@@ -37,6 +47,16 @@ function budgetBar(used,plan,month){
   if(S.masked)return '';
   const share=plan>0?Math.min(100,Math.max(0,used/plan*100)):0,today=isCurrentMonth(month)?localDateParts(new Date()).day/cardLastDay(month)*100:null;
   return `<span class="budget-bar ${budgetLevel(used,plan)}" aria-hidden="true"><span style="width:${share.toFixed(1)}%"></span>${today===null?'':`<i style="left:${today.toFixed(1)}%"></i>`}</span>`;
+}
+
+const budgetNote=(used,plan,month)=>`${compact(used)} of ${compact(plan)} spent.${S.masked||!isCurrentMonth(month)?'':' The line marks today.'}`;
+const billOverNote=split=>split.over&&!S.masked?`Includes ${compact(split.over)} that bills went over.`:'';
+function billNames(split){const names=[...new Set(split.waiting.map(r=>categoryShortName(r.id)))],more=names.length-3;return more>0?`${names.slice(0,3).join(', ')} and ${more} more`:names.join(', ')}
+const toComeHtml=split=>`<span class="budget-head to-come"><span>Still to be charged<small>${split.waiting.length?esc(billNames(split)):'Every bill of this month is paid'}</small></span><b>${compact(split.toCome)}</b></span>`;
+// The card above the list of budgets, for phone and wide screens.
+function budgetSummaryHtml(b,month){
+  const split=budgetSplit(b),value=split?split.free:b.left,used=split?split.used:b.spent,plan=split?split.plan:b.plan,over=split?billOverNote(split):'';
+  return `<div class="card"><div class="metric-label">${split?'Free to spend':'Left to spend'} · ${esc(monthLabel(month))}</div><div class="metric-value ${leftTone(value)}">${leftTone(value)?leftText(value):compact(value)}</div>${budgetBar(used,plan,month)}<div class="metric-sub">${budgetNote(used,plan,month)}${over?` ${over}`:''}</div>${split?toComeHtml(split):''}</div>`;
 }
 
 /* ---------- Bank logos and stacks of cards ---------- */
@@ -136,8 +156,10 @@ function homeBudgetHtml(month){
   const b=leftToSpend(month),name=new Date(`${month}-01T00:00:00`).toLocaleDateString('en-GB',{month:'long'}),now=isCurrentMonth(month),days=now?cardLastDay(month)-localDateParts(new Date()).day:0;
   const outside=!b.outside?'':`<small>${b.outside<0&&!S.masked?'More came back than was spent':`${compact(b.outside)} more was spent`} outside the monthly budgets.</small>`;
   if(!b.comparison||!b.budgets.length)return `<button type="button" class="card budget-card" data-open="budgets" data-month-now><span class="budget-head"><span>${name}<small>${b.comparison?'No monthly budgets in the plan':'Spending only'}</small></span><b>${compact(b.consumption)} spent</b>${uiIcon('chevronRight')}</span></button>`;
-  return `<button type="button" class="card budget-card" data-open="budgets" data-month-now><span class="budget-head"><span>${name}${levelTag(b.spent,b.plan)}${now?`<small>${days?`${days} ${days===1?'day':'days'} left this month`:'Last day of the month'}</small>`:''}</span><b class="${leftTone(b.left)}">${leftText(b.left)}</b>${uiIcon('chevronRight')}</span>${budgetBar(b.spent,b.plan,month)}<small>${compact(b.spent)} of ${compact(b.plan)} spent.${S.masked||!isCurrentMonth(month)?'':' The line marks today.'}</small>${outside}</button>`;
+  const split=budgetSplit(b),free=split?split.free:b.left,used=split?split.used:b.spent,plan=split?split.plan:b.plan,over=split?billOverNote(split):'';
+  return `<button type="button" class="card budget-card" data-open="budgets" data-month-now><span class="budget-head"><span>${name}${levelTag(used,plan)}${now?`<small>${days?`${days} ${days===1?'day':'days'} left this month`:'Last day of the month'}</small>`:''}</span><b class="${leftTone(free)}">${leftText(free)}</b>${uiIcon('chevronRight')}</span>${budgetBar(used,plan,month)}<small>${budgetNote(used,plan,month)}</small>${over?`<small>${over}</small>`:''}${outside}${split?toComeHtml(split):''}</button>`;
 }
+const budgetTitle=month=>budgetSplit(leftToSpend(month))?'Free to spend':'Left to spend';
 function homeCardsHtml(month){
   if(!cardMenuAvailable())return '';
   if(!startedCards().length)return homeTitle('Credit cards')+`<div class="card list-card">${homeRow('data-card-open=""','Credit cards','No card started yet')}</div>`;
@@ -153,7 +175,7 @@ function renderHome(){
   $('page').innerHTML=`<div class="parts">
   ${part('left',`<div class="hero dashboard-portfolio-summary home-hero"><button type="button" class="home-own" data-open="dashboard" data-month-now><span class="metric-label">What I own</span><span class="hero-value">${compact(own.total)}</span><span class="home-growth">${growthText(growth)}</span>${uiIcon('chevronRight')}</button><button type="button" class="home-forecast" data-open="portfolio" data-month-now><span>End of ${esc(monthLabel(month))}, forecast ${compact(end)}</span>${uiIcon('chevronRight')}</button></div>
   <div class="shortcuts"><button type="button" id="homeSpend">${uiIcon('expense')}Add spending</button><button type="button" id="homeTransfer">${uiIcon('transfer')}Transfer</button><button type="button" id="homeReport">${uiIcon('monthly')}Monthly report</button></div>`)}
-  ${part('left',homeTitle('Left to spend','budgets','All budgets')+homeBudgetHtml(month))}
+  ${part('left',homeTitle(budgetTitle(month),'budgets','All budgets')+homeBudgetHtml(month))}
   ${part('right',homeTitle('Cash accounts','cash')+(cash.length?`<div class="stack-total"><span>Total</span><strong>${compact(cash.reduce((s,x)=>s+x.amount,0))}</strong></div>${stackHtml('cash','Cash accounts',cash)}`:'<div class="card empty">No cash accounts.</div>'))}
   ${part('left',homeTitle('Investments','investments')+`<div class="card list-card">${homeRow('data-open="investments" data-month-now','Total',own.closed?'At market value where available':'Waiting for the first month-end snapshot',compact(investments))}</div>`)}
   ${part('right',cardsHtml)}
@@ -176,12 +198,12 @@ function renderCash(){
   $('page').innerHTML=`<div class="card"><div class="metric-label">Total cash · ${esc(monthLabel(month))}</div><div class="metric-value">${compact(total)}</div></div><h2 class="section-title">Accounts <span>Update a balance on any day</span></h2>${cashReconciliationHtml(month)}`;
   bindMonthNav();qa('[data-balance]').forEach(b=>b.onclick=()=>openBalance(b.dataset.balance));
 }
-function budgetRow(r,month){
+function budgetRow(r,month,split){
   const note=r.id==='credit_card'&&!bool(maps().categories[r.id]?.allow_transaction_entry)?'<small>Old card payments. Card purchases now count in their own budgets.</small>':'';
-  return `<div class="budget-row"><div class="budget-head"><span>${esc(categoryShortName(r.id))}${levelTag(r.actual,r.plan)}</span><b class="${leftTone(r.left)}">${leftText(r.left)}</b></div>${budgetBar(r.actual,r.plan,month)}<small>${compact(r.actual)} of ${compact(r.plan)} spent</small>${note}</div>`;
+  return `<div class="budget-row"><div class="budget-head"><span>${esc(categoryShortName(r.id))}${levelTag(r.actual,r.plan)}</span><b class="${leftTone(r.left)}">${billTag(r,split)}</b></div>${budgetBar(r.actual,r.plan,month)}<small>${compact(r.actual)} of ${compact(r.plan)} spent</small>${note}</div>`;
 }
 function renderBudgets(){
-  const month=S.month,b=leftToSpend(month),order=id=>{const i=COST_CENTRE_ORDER.findIndex(x=>x[0]===id);return i<0?999:i},rank=r=>categorySortValue(maps().categories[r.id]||{});
+  const month=S.month,b=leftToSpend(month),split=budgetSplit(b),order=id=>{const i=COST_CENTRE_ORDER.findIndex(x=>x[0]===id);return i<0?999:i},rank=r=>categorySortValue(maps().categories[r.id]||{});
   const grouped=rows=>[...new Set(rows.map(r=>r.costCentre))].sort((x,y)=>order(x)-order(y)).map(id=>[costCentreLabel(id),rows.filter(r=>r.costCentre===id).sort((x,y)=>rank(x)-rank(y)||x.label.localeCompare(y.label))]);
   const plain=(rows,amount)=>rows.map(r=>`<div class="budget-row"><div class="budget-head"><span>${esc(r.label)}</span><b>${compact(amount(r))}</b></div></div>`).join('');
   if(!b.comparison){
@@ -189,7 +211,7 @@ function renderBudgets(){
     $('page').innerHTML=`<div class="card"><div class="metric-label">Spent · ${esc(monthLabel(month))}</div><div class="metric-value">${compact(b.consumption)}</div><div class="metric-sub">${esc(budgetBoundaryNote())}</div></div>${grouped(rows).map(([label,list])=>`<div class="card list-card"><div class="list-head"><span>${esc(label)}</span><strong>${compact(list.reduce((s,r)=>s+r.actual,0))}</strong></div>${plain(list,r=>r.actual)}</div>`).join('')||'<div class="card empty">No spending recorded this month.</div>'}`;
   }else{
     const outside=b.others.length?`<h2 class="section-title">Outside the monthly budgets <span>Not subtracted above</span></h2><div class="card list-card"><div class="list-head"><span>Total</span><strong>${compact(b.outside)}</strong></div>${plain(b.others.sort((x,y)=>y.spent-x.spent),r=>r.spent)}</div>`:'';
-    $('page').innerHTML=`<div class="card"><div class="metric-label">Left to spend · ${esc(monthLabel(month))}</div><div class="metric-value ${leftTone(b.left)}">${leftTone(b.left)?leftText(b.left):compact(b.left)}</div>${budgetBar(b.spent,b.plan,month)}<div class="metric-sub">${compact(b.spent)} of ${compact(b.plan)} spent.${S.masked||!isCurrentMonth(month)?'':' The line marks today.'}</div></div>${b.budgets.length?`<h2 class="section-title">What is left <span>Plans are set in the Sheet</span></h2>`:'<div class="card empty">No monthly budgets in the plan for this month.</div>'}${grouped(b.budgets).map(([label,list])=>{const left=list.reduce((s,r)=>s+r.left,0);return `<div class="card list-card"><div class="list-head"><span>${esc(label)}</span><strong class="${leftTone(left)}">${leftText(left)}</strong></div>${list.map(r=>budgetRow(r,month)).join('')}</div>`}).join('')}${outside}`;
+    $('page').innerHTML=`${budgetSummaryHtml(b,month)}${b.budgets.length?`<h2 class="section-title">What is left <span>Plans are set in the Sheet</span></h2>`:'<div class="card empty">No monthly budgets in the plan for this month.</div>'}${grouped(b.budgets).map(([label,list])=>{const left=list.reduce((s,r)=>s+r.left,0);return `<div class="card list-card"><div class="list-head"><span>${esc(label)}</span><strong class="${leftTone(left)}">${leftText(left)}</strong></div>${list.map(r=>budgetRow(r,month,split)).join('')}</div>`}).join('')}${outside}`;
   }
   bindMonthNav();groupSections();
 }

@@ -1,4 +1,4 @@
-/* PortOS wide screens · OS v13.5.0. Loaded after look.css.
+/* PortOS wide screens · OS v13.6.0. Loaded after look.css.
    The first part is for every width: tables and the pages that exist everywhere. The rest starts at 980 px. */
 @media screen{
 .sr-only,.desk-table caption{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
