@@ -139,8 +139,8 @@ function reserveSentence(data){
 const reserveNote=data=>{const text=reserveSentence(data);return text?`<p class="desk-note">${esc(text)}</p>`:''};
 
 /* ---------- Home ---------- */
-function budgetTableRows(rows,month,{centre=false}={}){
-  return rows.map(r=>({cells:[`${esc(categoryShortName(r.id))}${centre?`<small>${esc(costCentreLabel(r.costCentre))}</small>`:''}${levelTag(r.actual,r.plan)}`,budgetBar(r.actual,r.plan,month),compact(r.actual),compact(r.plan),`<b class="${leftTone(r.left)}">${leftText(r.left)}</b>`]}));
+function budgetTableRows(rows,month,{centre=false,split=null}={}){
+  return rows.map(r=>({cells:[`${esc(categoryShortName(r.id))}${centre?`<small>${esc(costCentreLabel(r.costCentre))}</small>`:''}${levelTag(r.actual,r.plan)}`,budgetBar(r.actual,r.plan,month),compact(r.actual),compact(r.plan),`<b class="${leftTone(r.left)}">${billTag(r,split)}</b>`]}));
 }
 function investmentTableHtml(month,data){
   const list=data.groups.flatMap(g=>g.holdings.filter(h=>h.kind==='investment').map(h=>({...h,institution:g.name}))).sort((a,b)=>b.amount-a.amount||String(a.label).localeCompare(String(b.label))),total=data.groups.reduce((s,g)=>s+g.investmentSubtotal,0);
@@ -148,7 +148,7 @@ function investmentTableHtml(month,data){
   return tableCard(deskTable('Investments',[['Investment'],['Institution'],['Basis'],['Value','num'],['<span class="sr-only">Update</span>','num']],list.map(h=>({cells:[esc(h.label),esc(h.institution),`<small>${dashboardHoldingBasis(h)}</small>`,`<b>${compact(h.amount)}</b>`,tracksReconciliationValue(h.id)?`<button type="button" class="small-btn" data-market-value="${esc(h.id)}" data-market-month="${esc(month)}" aria-label="Update market value, ${esc(h.label)}">Update</button>`:'']})),{cls:'investment-table',foot:['Total','','',compact(total),'']}));
 }
 function deskHome(){
-  const month=currentAnalysisMonth(),own=dashboardInstitutionSummaryData(month),growth=own.principalTotal-ytdStartValue(month.slice(0,4)),data=forecastData(),kind=deskKind(),b=leftToSpend(month);
+  const month=currentAnalysisMonth(),own=dashboardInstitutionSummaryData(month),growth=own.principalTotal-ytdStartValue(month.slice(0,4)),data=forecastData(),kind=deskKind(),b=leftToSpend(month),split=budgetSplit(b);
   const cash=cashStackItems(month),alerts=dashboardAlertHtml(month),cards=cardAlerts(),started=cardMenuAvailable()&&startedCards().length,limit=started?cardLimit(month):null;
   const cardPart=!cardMenuAvailable()?'':!started?homeCardsHtml(month):`${homeTitle('Credit cards','cards',`Spent this month ${compact(cardSpending(month).spent)}`)}${limit?`<button type="button" class="card budget-card" data-card-open=""><span class="budget-head"><span>Extra purchases${levelTag(limit.used,limit.limit)}<small>All cards. ${compact(limit.used)} of ${compact(limit.limit)}</small></span><b class="${leftTone(limit.left)}">${leftText(limit.left)}</b>${uiIcon('chevronRight')}</span>${budgetBar(limit.used,limit.limit,month)}</button>`:`<div class="card list-card">${homeRow('data-card-open=""','Extra purchases','No limit set',compact(cardSpending(month).extras))}</div>`}<div class="tiles">${cardStackItems(month).map(x=>tileHtml(x,`data-card-open="${esc(x.id)}"`)).join('')}</div>`;
   const rows=[...b.budgets].sort((x,y)=>y.actual/y.plan-x.actual/x.plan||x.label.localeCompare(y.label));
@@ -157,7 +157,7 @@ function deskHome(){
   <div class="desk-columns"><div>${homeTitle('Cash accounts','cash',`Total ${compact(cash.reduce((s,x)=>s+x.amount,0))}`)}${cash.length?`<div class="tiles">${cash.map(x=>tileHtml(x,'data-open="cash" data-month-now')).join('')}</div>`:'<div class="card empty">No cash accounts.</div>'}
   ${cardPart}
   ${homeTitle('Investments','investments','By institution')}${investmentTableHtml(month,own)}</div>
-  <div>${homeTitle('Left to spend','budgets','All budgets')}${homeBudgetHtml(month)}${b.comparison&&rows.length?`<div class="card list-card desk-budgets">${rows.map(r=>`<div class="budget-row"><div class="budget-head"><span>${esc(r.label)}${levelTag(r.actual,r.plan)}</span><b class="${leftTone(r.left)}">${leftText(r.left)}</b></div>${budgetBar(r.actual,r.plan,month)}</div>`).join('')}</div>`:''}
+  <div>${homeTitle(split?'Free to spend':'Left to spend','budgets','All budgets')}${homeBudgetHtml(month)}${b.comparison&&rows.length?`<div class="card list-card desk-budgets">${rows.map(r=>`<div class="budget-row"><div class="budget-head"><span>${esc(r.label)}${levelTag(r.actual,r.plan)}</span><b class="${leftTone(r.left)}">${billTag(r,split)}</b></div>${budgetBar(r.actual,r.plan,month)}</div>`).join('')}</div>`:''}
   ${alerts||cards.length?`${homeTitle('Alerts')}${alerts}${cards.length?`<div class="dashboard-alerts">${cards.map(a=>`<button type="button" class="alert ${a.level} alert-open" data-card-open="${esc(a.id)}">${uiIcon('alert')}<span>${a.text}</span>${uiIcon('chevronRight')}</button>`).join('')}</div>`:''}`:''}</div></div>`;
   $('homeSpend').onclick=()=>openTransactionForm('expense');$('homeTransfer').onclick=()=>openTransactionForm('transfer');$('homeReport').onclick=()=>{S.month=month;openReportSetup()};
   bindOpen();bindCardOpen();bindMarketValues();bindForecast(data,kind);
@@ -202,7 +202,7 @@ function deskCash(){
     const list=transactions(month).map(t=>[t,flowForAccount(t,r.id)]).filter(x=>x[1]).sort((a,b)=>String(b[0].transaction_date).localeCompare(String(a[0].transaction_date))||String(b[0].created_timestamp).localeCompare(String(a[0].created_timestamp))).slice(0,8);
     return `<div class="card table-card">${list.length?deskTable(`Latest movements, ${esc(r.label)}`,[[esc(r.label)],['Amount','num']],list.map(([t,flow])=>({attrs:'data-row',cells:[`<button type="button" class="row-button" data-edit="${esc(t.transaction_id)}">${esc(transactionTitle(t))}</button><small>${esc(fullDate(t.transaction_date))}</small>`,`<span class="${flow>0&&!S.masked?'pos':''}">${S.masked?money(flow):`${flow>0?'+':''}${money(flow)}`}</span>`]}))):`<div class="empty">${esc(r.label)}: no movements this month.</div>`}</div>`;
   }).join('');
-  $('page').innerHTML=`${deskTitle('Accounts','Update a balance on any day')}${rows.length?tableCard(deskTable('Cash accounts',[['Account'],[`End of ${esc(before)}`,'num'],['Money in','num'],['Money out','num'],['Unaccounted','num'],['Balance','num'],['<span class="sr-only">Update</span>','num']],rows.map(r=>({cells:[`<span class="bank">${bankLogoHtml(accountInstitution(r.id))}<span>${esc(r.label)}<small>${r.confirmed?'Confirmed for selected month':`Calculated from ${esc(monthLabel(r.anchor))}`}</small></span></span>`,show(r.opening),show(r.into),show(r.out),r.gap===null?dash:r.gap?unaccountedText(r.gap).replace('Unaccounted ',''):'None',`<b>${money(r.balance)}</b>`,`<button type="button" class="small-btn" data-balance="${esc(r.id)}" aria-label="Update balance, ${esc(r.label)}">Update<span class="long"> balance</span></button>`]})),{cls:'cash-table',foot:['Total cash','','','','',money(total),'']})):'<div class="card empty">No cash accounts.</div>'}
+  $('page').innerHTML=`${deskTitle('Accounts','Update a balance on any day')}${rows.length?tableCard(deskTable('Cash accounts',[['Account'],[`End of ${esc(before)}`,'num'],['Money in','num'],['Money out','num'],['Unaccounted','num'],['Balance','num'],['<span class="sr-only">Update</span>','num']],rows.map(r=>({cells:[`<span class="bank">${bankLogoHtml(accountInstitution(r.id))}<span>${esc(r.label)}<small>${r.confirmed?'Confirmed for selected month':`Calculated from ${esc(monthLabel(r.anchor))}`}</small></span></span>`,show(r.opening),show(r.into),show(r.out),r.gap===null?dash:r.gap?`${unaccountedText(r.gap).replace('Unaccounted ','')}${shortfallCounts(r.id,month,r.gap)?'<small>Counted as spending</small>':''}`:'None',`<b>${money(r.balance)}</b>`,`<button type="button" class="small-btn" data-balance="${esc(r.id)}" aria-label="Update balance, ${esc(r.label)}">Update<span class="long"> balance</span></button>`]})),{cls:'cash-table',foot:['Total cash','','','','',money(total),'']})):'<div class="card empty">No cash accounts.</div>'}
   ${rows.some(r=>r.into===null)?'<p class="desk-note">A dash means that the recorded movements alone do not explain the balance, for example after a shared bill or a balance check during the month.</p>':''}
   ${reportCashRows(month).some(r=>r.reimbursementIn)?'<p class="desk-note">Money that came back for a shared bill is in Money in, but not in the movements below.</p>':''}
   ${rows.length?`${deskTitle('Latest movements','Choose one to change it')}<div class="desk-three">${moves}</div>`:''}`;
@@ -211,14 +211,14 @@ function deskCash(){
 
 /* ---------- Budgets ---------- */
 function deskBudgets(){
-  const month=S.month,b=leftToSpend(month);if(!b.comparison||!b.budgets.length){renderBudgets();return}
+  const month=S.month,b=leftToSpend(month),split=budgetSplit(b);if(!b.comparison||!b.budgets.length){renderBudgets();return}
   const order=id=>{const i=COST_CENTRE_ORDER.findIndex(x=>x[0]===id);return i<0?999:i},rank=r=>categorySortValue(maps().categories[r.id]||{}),sum=(list,pick)=>list.reduce((s,r)=>s+pick(r),0);
   const rows=[...new Set(b.budgets.map(r=>r.costCentre))].sort((x,y)=>order(x)-order(y)).flatMap(id=>{
     const list=b.budgets.filter(r=>r.costCentre===id).sort((x,y)=>rank(x)-rank(y)||x.label.localeCompare(y.label)),left=sum(list,r=>r.left);
-    return [{group:true,cells:[esc(costCentreLabel(id)),'',compact(sum(list,r=>r.actual)),compact(sum(list,r=>r.plan)),`<span class="${leftTone(left)}">${leftText(left)}</span>`]},...budgetTableRows(list,month)];
+    return [{group:true,cells:[esc(costCentreLabel(id)),'',compact(sum(list,r=>r.actual)),compact(sum(list,r=>r.plan)),`<span class="${leftTone(left)}">${leftText(left)}</span>`]},...budgetTableRows(list,month,{split})];
   });
   const old=b.budgets.some(r=>r.id==='credit_card')&&!bool(maps().categories.credit_card?.allow_transaction_entry)?`<p class="desk-note">${esc(displayCat('credit_card'))} holds old card payments. Card purchases now count in their own budgets.</p>`:'';
-  $('page').innerHTML=`<div class="card"><div class="metric-label">Left to spend · ${esc(monthLabel(month))}</div><div class="metric-value ${leftTone(b.left)}">${leftTone(b.left)?leftText(b.left):compact(b.left)}</div>${budgetBar(b.spent,b.plan,month)}<div class="metric-sub">${compact(b.spent)} of ${compact(b.plan)} spent.${S.masked||!isCurrentMonth(month)?'':' The line marks today.'}</div></div>
+  $('page').innerHTML=`${budgetSummaryHtml(b,month)}
   ${deskTitle('What is left','Plans are set in the Sheet')}${tableCard(deskTable('Budgets',[['Budget'],['Used'],['Spent','num'],['Plan','num'],['Left','num']],rows,{cls:'budget-table',foot:['Total','',compact(b.spent),compact(b.plan),leftText(b.left)]}))}${old}
   ${b.others.length?`${deskTitle('Outside the monthly budgets','Not subtracted above')}${tableCard(deskTable('Outside the monthly budgets',[['Category'],['Cost centre'],['Spent','num']],[...b.others].sort((x,y)=>y.spent-x.spent).map(r=>({cells:[esc(r.label),esc(costCentreLabel(r.costCentre)),compact(r.spent)]})),{foot:['Total','',compact(b.outside)]}))}`:''}`;
   bindMonthNav();

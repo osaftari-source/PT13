@@ -1,4 +1,4 @@
-/* PortOS look · OS v13.5.0. Loaded after styles.css. Appearance only: nothing is hidden here.
+/* PortOS look · OS v13.6.0. Loaded after styles.css. Appearance only: nothing is hidden here.
    One glass look for the whole app: soft color behind everything, clear panels on top.
    Text 28, 20, 15, 13 and 12 px (16 px in form fields). Spacing in steps of 4.
    Only the bars, the stacks of cards and the forms blur what is behind them.
@@ -140,6 +140,7 @@ select option,select optgroup{background:var(--solid);color:var(--ink)}
 .budget-bar span{display:block;height:100%;border-radius:3px;background:var(--accent)}
 .budget-bar.near span{background:var(--amber)}.budget-bar.over span{background:var(--neg)}
 .budget-bar i{position:absolute;top:-4px;width:2px;height:14px;margin-left:-1px;border-radius:1px;background:var(--ink)}
+.budget-head.to-come{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
 .list-card{padding:0;margin-bottom:12px;overflow:hidden}
 .list-head{display:flex;justify-content:space-between;gap:12px;padding:12px 16px;font-size:15px;line-height:20px;font-weight:600}.list-head strong{font-weight:600;white-space:nowrap}
 .budget-row{padding:10px 16px;border-top:1px solid var(--line)}.budget-row>small{display:block;color:var(--ink-3)}

@@ -1,6 +1,6 @@
 'use strict';
-/* PortOS OS v13.5.0 — Monthly Financial Command Centre. */
-const APP_VERSION='OS v13.5.0';
+/* PortOS OS v13.6.0 — Monthly Financial Command Centre. */
+const APP_VERSION='OS v13.6.0';
 const K={endpoint:'pt13_endpoint',token:'pt13_token',cache:'pt13_cache',pin:'pt13_pin_hash',salt:'pt13_pin_salt',mask:'pt13_values_masked',unlocked:'pt13_unlocked_until',away:'pt13_away_at',theme:'pt13_theme',menu:'pt13_menu_closed'};
 const SESSION_MS=5*60*1000, AWAY_MS=60*1000;
 function uiIcon(name){
@@ -1436,7 +1436,8 @@ function applyCashWithdrawalNoteRequirement(form){const cat=form?.elements?.cate
 function followCategoryDate(form,options){
   const cat=form.elements.category_id,date=form.elements.transaction_date;
   date.addEventListener('change',()=>{
-    if(!date.value)return;const chosen=cat.value,holder=document.createElement('select');holder.innerHTML=options(date.value,chosen);
+    // While a year is typed, the field passes through years such as 0002.
+    if(!date.value||date.value<'2000')return;const chosen=cat.value,holder=document.createElement('select');holder.innerHTML=options(date.value,chosen);
     const ids=el=>[...el.options].map(o=>o.value).filter(Boolean).join();if(ids(holder)===ids(cat))return;
     cat.innerHTML=(holder.querySelector('option[value=""]')?'':'<option value="">Choose a category</option>')+holder.innerHTML;
     cat.value=[...cat.options].some(o=>o.value===chosen)?chosen:'';cat.dispatchEvent(new Event('change'));
