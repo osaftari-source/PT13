@@ -55,6 +55,9 @@ test('each save takes the lock exactly once',()=>{
   once('updateReceivableMetadata',{receivable_id:id,updates:{notes:'x'}});once('recordReceivableSettlement',{settlement:{receivable_id:id,amount:20,account_id:'bank',transaction_date:'2027-05-02'}})
   assert.equal(b.rows('Receivables')[0].status,'Partially Paid')
   const t=once('addTransaction',{transaction:buy()}).transaction;once('updateTransaction',{transaction_id:t.transaction_id,transaction:t});once('deleteTransaction',{transaction_id:t.transaction_id})
+  const split=once('addTransaction',{transaction:buy({transaction_type:'split_bill',my_share:4})}).transaction;once('recordReimbursement',{transaction_id:split.transaction_id,reimbursement:{reimbursement_date:'2027-05-20'}})
+  once('saveCardBill',{bill:{account_id:'cc_one',kind:'opening',bill_date:'2027-05-10',due_date:'2027-05-28',total_amount:5,minimum_due:1}});once('saveCardLimit',{amount:100})
+  const item=once('saveCardBase',{item:{account_id:'cc_one',kind:'subscription',display_name:'Demo',amount:1,start_month:'2027-01',category_id:'fun'}}).item;once('deactivateCardBase',{base_item_id:item.base_item_id})
 })
 test('a balance or value that is not a number is refused, and nothing is written',()=>{
   const b=start();b.ok('saveAccountBalance',{balance:balance()});b.ok('saveValuation',{valuation:value()})

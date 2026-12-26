@@ -30,7 +30,7 @@ await part('menu',async()=>{
   })
   await test('menu: on a low window the list scrolls and Settings stays in view',async()=>{
     await p.setViewportSize({width:1280,height:420});const r=await p.evaluate(()=>{const s=$('sidebar').getBoundingClientRect(),b=q('#sidebar [data-page="settings"]').getBoundingClientRect(),l=$('sideList');return{inside:b.bottom<=s.bottom&&s.bottom<=innerHeight,scrolls:l.scrollHeight>l.clientHeight}});assert.deepEqual(r,{inside:true,scrolls:true})
-    await p.evaluate(()=>{$('sideList').scrollTop=90});await p.waitForTimeout(60);await p.click('#sidebar [data-page="analysis"]');assert.equal(await p.evaluate(()=>$('sideList').scrollTop),90);await p.setViewportSize({width:1280,height:850})
+    await p.evaluate(()=>{$('sideList').scrollTop=90});await p.waitForFunction(()=>$('sideList').scrollTop===90);/* not p.click, which can scroll the list itself first */await p.evaluate(()=>q('#sidebar [data-page="analysis"]').click());assert.equal(await p.evaluate(()=>S.page),'analysis');assert.equal(await p.evaluate(()=>$('sideList').scrollTop),90);await p.setViewportSize({width:1280,height:850})
   })
   await test('menu: without the card menu there is no Credit cards entry, and no card part on Home',async()=>{
     const d=await w.open(1280,{change:'delete S.data.cardBills;delete S.data.cardBase'});assert.equal(await d.locator('#sidebar [data-page="cards"]').count(),0);assert.doesNotMatch(await text(d),/Credit cards/);await d.context().close()
