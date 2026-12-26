@@ -3,8 +3,15 @@ import {readFileSync} from 'node:fs'
 import {randomUUID} from 'node:crypto'
 import vm from 'node:vm'
 
-// Google Sheets turns "2027-01" into a date unless the cell is formatted as text first.
-const typed=(value,isText)=>!isText&&/^\d{4}-\d{2}(-\d{2})?$/.test(String(value))?new Date(`${String(value).length===7?value+'-01':value}T00:00:00Z`):value
+// Google Sheets turns "2027-01" into a date unless the cell is formatted as text first. It reads text that starts with = or + as a
+// formula, and takes a leading apostrophe as the sign to keep the text as it is.
+export const FORMULA='#FORMULA '
+const typed=(value,isText)=>{
+  if(typeof value!=='string')return value
+  if(value.startsWith("'"))return value.slice(1)
+  if(/^\s*[=+]/.test(value))return FORMULA+value
+  return !isText&&/^\d{4}-\d{2}(-\d{2})?$/.test(value)?new Date(`${value.length===7?value+'-01':value}T00:00:00Z`):value
+}
 function sheet(grid){
   const text=new Set()
   return {grid,

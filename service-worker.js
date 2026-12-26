@@ -1,16 +1,17 @@
-/* PortOS Service Worker — OS v13.6.1 Monthly Financial Command Centre */
-const CACHE = 'portos-os-v13-6-1';
+/* PortOS Service Worker — OS v13.7.0 Monthly Financial Command Centre */
+const CACHE = 'portos-os-v13-7-0';
 const CORE = [
   './',
   './index.html',
-  './styles.css?v=13.6.1',
-  './look.css?v=13.6.1',
-  './desk.css?v=13.6.1',
-  './cards.js?v=13.6.1',
-  './home.js?v=13.6.1',
-  './desk.js?v=13.6.1',
-  './app.js?v=13.6.1',
-  './manifest.json?v=13.6.1',
+  './styles.css?v=13.7.0',
+  './look.css?v=13.7.0',
+  './desk.css?v=13.7.0',
+  './chart.umd.js?v=13.7.0',
+  './cards.js?v=13.7.0',
+  './home.js?v=13.7.0',
+  './desk.js?v=13.7.0',
+  './app.js?v=13.7.0',
+  './manifest.json?v=13.7.0',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-192.png',
@@ -40,8 +41,7 @@ self.addEventListener('fetch', event => {
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
   const sameOrigin = url.origin === self.location.origin;
-  const chartAsset = url.hostname.includes('cdnjs.cloudflare.com');
-  if (!sameOrigin && !chartAsset) return;
+  if (!sameOrigin) return;
 
   if (request.mode === 'navigate') {
     event.respondWith(

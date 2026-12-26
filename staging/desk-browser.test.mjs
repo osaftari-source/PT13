@@ -73,7 +73,7 @@ await part('forecast',async()=>{
       }}await d.context().close()}
   })
   await test('without the chart library the months are still there as text',async()=>{
-    const d=await w.open(1280);assert.equal(await d.evaluate(()=>!!window.Chart),false);for(const page of ['home','deploy','portfolio']){await go(d,page);assert.match(await text(d),/could not be loaded/);assert.equal(await d.locator('canvas').count(),0)}assert.equal(await d.locator('[data-month]').count(),4);await d.click('[data-month="2027-06"]');assert.match(await d.evaluate(()=>$('deskSide').innerText),/Jun 2027/);await d.context().close()
+    const d=await w.open(1280,{noChart:true});assert.equal(await d.evaluate(()=>!!window.Chart),false);for(const page of ['home','deploy','portfolio']){await go(d,page);assert.match(await text(d),/could not be loaded/);assert.equal(await d.locator('canvas').count(),0)}assert.equal(await d.locator('[data-month]').count(),4);await d.click('[data-month="2027-06"]');assert.match(await d.evaluate(()=>$('deskSide').innerText),/Jun 2027/);await d.context().close()
   })
   assert.deepEqual(w.problems,[]);await w.close()
 })

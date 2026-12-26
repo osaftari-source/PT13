@@ -20,8 +20,8 @@ for (const extra of [
 
 assert.ok(localChart(html, '4.4.1', chart).includes('src="chart.js"'))
 for (const args of [
-  [html.replace('/4.4.1/', '/4.5.0/'), '4.4.1', chart],
-  [html.replace('chart.umd.js"', 'chart.umd.js" integrity="changed"'), '4.4.1', chart],
+  [html.replace('chart.umd.js?v=', 'https://cdnjs.cloudflare.com/chart.umd.js?v='), '4.4.1', chart],
+  [html.replace('" defer></script>\n  <script src="cards.js', '" integrity="changed" defer></script>\n  <script src="cards.js'), '4.4.1', chart],
   [html, '4.5.0', chart],
   [html, '4.4.1', chart.subarray(1)]
 ]) assert.throws(() => localChart(...args), /Chart.js/)
