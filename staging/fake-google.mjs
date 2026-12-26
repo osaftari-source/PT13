@@ -1,10 +1,18 @@
 // A small stand-in for the Google services used by apps-script.gs. Invented data only, nothing leaves this process.
+import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {randomUUID} from 'node:crypto'
 import vm from 'node:vm'
 
-// Google Sheets turns "2027-01" into a date unless the cell is formatted as text first.
-const typed=(value,isText)=>!isText&&/^\d{4}-\d{2}(-\d{2})?$/.test(String(value))?new Date(`${String(value).length===7?value+'-01':value}T00:00:00Z`):value
+// Google Sheets turns "2027-01" into a date unless the cell is formatted as text first. It reads text that starts with = or + as a
+// formula, and takes a leading apostrophe as the sign to keep the text as it is.
+export const FORMULA='#FORMULA '
+const typed=(value,isText)=>{
+  if(typeof value!=='string')return value
+  if(value.startsWith("'"))return value.slice(1)
+  if(/^\s*[=+]/.test(value))return FORMULA+value
+  return !isText&&/^\d{4}-\d{2}(-\d{2})?$/.test(value)?new Date(`${value.length===7?value+'-01':value}T00:00:00Z`):value
+}
 function sheet(grid){
   const text=new Set()
   return {grid,
@@ -20,9 +28,9 @@ function sheet(grid){
 }
 export function backend(path,tables){
   const sheets=Object.fromEntries(Object.entries(tables).map(([name,grid])=>[name,sheet(structuredClone(grid))]))
-  const lock={held:false,taken:0}
+  const lock={held:false,taken:0,flushed:0}
   const google={console,Date,
-    SpreadsheetApp:{getActiveSpreadsheet:()=>({getSheetByName:n=>sheets[n]||null,insertSheet:n=>sheets[n]=sheet([])})},
+    SpreadsheetApp:{getActiveSpreadsheet:()=>({getSheetByName:n=>sheets[n]||null,insertSheet:n=>sheets[n]=sheet([])}),flush(){assert(lock.held,'written before the lock is released');lock.flushed++}},
     Utilities:{getUuid:randomUUID,formatDate:(d,_,f)=>d.toISOString().slice(0,f==='yyyy-MM'?7:10)},
     Session:{getScriptTimeZone:()=>'UTC'},
     LockService:{getScriptLock:()=>({waitLock(){if(lock.held)throw new Error('lock taken twice');lock.held=true;lock.taken++},releaseLock(){lock.held=false}})},

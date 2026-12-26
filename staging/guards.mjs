@@ -1,11 +1,11 @@
 import {createHash} from 'node:crypto'
 
-// Match the complete production tag. Any URL, SRI or loading-mode change
-// requires a new comparison with the published cdnjs artifact.
+// Match the complete production tag. chart.umd.js in the repository root is the
+// published file of Chart.js 4.4.1, and the digest below has to stay the same.
 export function localChart(html, version, bytes) {
-  const tag = '<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js" defer></script>'
+  const tag = html.match(/<script src="chart\.umd\.js\?v=[\d.]+" defer><\/script>/)?.[0]
   const digest = createHash('sha256').update(bytes).digest('hex')
-  if (version !== '4.4.1' || html.split(tag).length !== 2 ||
+  if (!tag || version !== '4.4.1' || html.split(tag).length !== 2 ||
       digest !== '74401d738dd3e03ee5dfb3b6841210fe2c4ead8a960c4011ca4ba0b78a9fd8f3')
     throw Error('Review production Chart.js dependency')
   return html.replace(tag, '<script src="chart.js" defer></script>')

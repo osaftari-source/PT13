@@ -1,6 +1,6 @@
 /**
  * Portfolio Tracker — Apps Script Backend
- * OS v13.1.0 — Credit cards
+ * OS v13.7.0 — Safer saves: text stays text, one save at a time, no invalid numbers
  *
  * Setup:
  * 1. Import Portfolio_Tracker_OS_v13_0_0_Google_Sheets_Backend_Migration.xlsx
@@ -10,7 +10,7 @@
  * 4. Deploy as Web App, execute as yourself, grant access only as needed.
  */
 
-const APP_VERSION = 'OS v13.1.0';
+const APP_VERSION = 'OS v13.7.0';
 const TOKEN_PROPERTY = 'PORTFOLIO_SECRET_TOKEN';
 const TABLES = {
   accounts: 'Config_Accounts',
@@ -67,12 +67,12 @@ function doPost(e) {
     if (action === 'deleteTransaction') return respond({ ok: true, lastSync: nowIso(), deleted: withLock(function() { return deleteTransaction(body.transaction_id); }) });
     if (action === 'recordReimbursement') return respond({ ok: true, lastSync: nowIso(), transaction: withLock(function() { return recordReimbursement(body.transaction_id, body.reimbursement || {}); }) });
     if (action === 'createReceivable') return respond({ ok: true, lastSync: nowIso(), result: createReceivable(body.receivable || {}) });
-    if (action === 'recordReceivableSettlement') return respond({ ok: true, lastSync: nowIso(), transaction: recordReceivableSettlement(body.settlement || {}) });
-    if (action === 'updateReceivableMetadata') return respond({ ok: true, lastSync: nowIso(), receivable: updateReceivableMetadata(body.receivable_id, body.updates || {}) });
-    if (action === 'saveAccountBalance') return respond({ ok: true, lastSync: nowIso(), balance: saveAccountBalance(body.balance || {}) });
-    if (action === 'saveValuation') return respond({ ok: true, lastSync: nowIso(), valuation: saveValuation(body.valuation || {}) });
-    if (action === 'confirmValuation') return respond({ ok: true, lastSync: nowIso(), valuation: confirmValuation(body.valuation || {}) });
-    if (action === 'saveMonthSnapshot') return respond({ ok: true, lastSync: nowIso(), rows: saveMonthSnapshot(body.reporting_month, body.status, body.rows || []) });
+    if (action === 'recordReceivableSettlement') return respond({ ok: true, lastSync: nowIso(), transaction: withLock(function() { return recordReceivableSettlement(body.settlement || {}); }) });
+    if (action === 'updateReceivableMetadata') return respond({ ok: true, lastSync: nowIso(), receivable: withLock(function() { return updateReceivableMetadata(body.receivable_id, body.updates || {}); }) });
+    if (action === 'saveAccountBalance') return respond({ ok: true, lastSync: nowIso(), balance: withLock(function() { return saveAccountBalance(body.balance || {}); }) });
+    if (action === 'saveValuation') return respond({ ok: true, lastSync: nowIso(), valuation: withLock(function() { return saveValuation(body.valuation || {}); }) });
+    if (action === 'confirmValuation') return respond({ ok: true, lastSync: nowIso(), valuation: withLock(function() { return confirmValuation(body.valuation || {}); }) });
+    if (action === 'saveMonthSnapshot') return respond({ ok: true, lastSync: nowIso(), rows: withLock(function() { return saveMonthSnapshot(body.reporting_month, body.status, body.rows || []); }) });
     if (action === 'saveCardBill') return respond({ ok: true, lastSync: nowIso(), result: saveCardBill(body.bill || {}) });
     if (action === 'saveCardBase') return respond({ ok: true, lastSync: nowIso(), item: saveCardBase(body.item || {}) });
     if (action === 'deactivateCardBase') return respond({ ok: true, lastSync: nowIso(), item: deactivateCardBase(body.base_item_id) });
@@ -160,7 +160,8 @@ function monthKey(v) {
 }
 function withLock(work) {
   const lock = LockService.getScriptLock(); lock.waitLock(30000);
-  try { return work(); } finally { lock.releaseLock(); }
+  // Google Sheets can hold writes back, so they are sent before the next save may start.
+  try { return work(); } finally { try { SpreadsheetApp.flush(); } finally { lock.releaseLock(); } }
 }
 function has(obj, field) { return !!obj && obj[field] !== undefined && obj[field] !== null; }
 function strictNumber(v, message) {
@@ -222,8 +223,11 @@ function clientInstrumentConfig(row) {
 function rowsToSettings(rows) { const out = {}; rows.forEach(function(r){ out[key(r.key)] = r.value; }); return out; }
 function clientSettings(rows) { const out = rowsToSettings(rows); if (!out.quick_sum_label || key(out.quick_sum_label) === 'configured account quick sum') out.quick_sum_label = 'Actual BNI Account Quick Sum'; return out; }
 function rowMap(headers, obj) { return headers.map(function(h) { return obj[h] === undefined ? '' : obj[h]; }); }
+// Google Sheets reads text that starts with = or + as a formula. The apostrophe tells it to keep the text as it is, and is not
+// part of the value. Should it ever be kept, the text shows an extra apostrophe but still does not run.
+function plainText(v) { return typeof v === 'string' && /^\s*[=+\-@]/.test(v) ? "'" + v : v; }
 function writeObjectRow(sh, row, headers, obj) {
-  const values = rowMap(headers, obj);
+  const values = rowMap(headers, obj).map(plainText);
   const monthCols = MONTH_COLUMNS.map(function(h) { return headers.indexOf(h); }).filter(function(i) { return i >= 0; });
   monthCols.forEach(function(i) { values[i] = monthKey(values[i]); });
   const range = sh.getRange(row,1,1,headers.length); range.setValues([values]);
@@ -424,8 +428,7 @@ function recordReimbursement(id, input) {
 }
 
 function createReceivable(input) {
-  const lock = LockService.getScriptLock(); lock.waitLock(30000);
-  try {
+  return withLock(function() {
     const amount = number(input.original_amount || input.amount); if (!(amount > 0)) throw new Error('Receivable amount must be greater than zero.');
     const reference = text(input.short_reference); if (!reference) throw new Error('Short reference is required.');
     const account = key(input.source_account_id || input.account_id); const accounts = configuredValues(TABLES.accounts,'account_id');
@@ -437,7 +440,7 @@ function createReceivable(input) {
     appendObject(TABLES.receivables, HEADERS.Receivables, rec);
     const tx = appendTransaction({ transaction_type:'receivable_out', transaction_date:rec.origination_date, amount:amount, account_id:account, receivable_id:rec.receivable_id, note:reference, source:'app' });
     return { receivable: rec, transaction: tx };
-  } finally { lock.releaseLock(); }
+  });
 }
 function outstandingFor(receivableId) {
   const rec = readRows(TABLES.receivables).filter(function(r){ return r.receivable_id === receivableId; })[0]; if (!rec) throw new Error('Receivable not found.');
@@ -452,7 +455,7 @@ function refreshReceivableStatus(receivableId) {
 function recordReceivableSettlement(input) {
   const id = text(input.receivable_id); if (!id) throw new Error('Select a receivable.');
   const amount = number(input.amount); const outstanding = outstandingFor(id); if (!(amount > 0) || amount > outstanding) throw new Error('Settlement cannot exceed outstanding principal.');
-  const tx = addTransaction({ transaction_type:'receivable_settlement', transaction_date:input.transaction_date || input.date, amount:amount, account_id:input.account_id, receivable_id:id, note:text(input.note), source:'app' });
+  const tx = appendTransaction({ transaction_type:'receivable_settlement', transaction_date:input.transaction_date || input.date, amount:amount, account_id:input.account_id, receivable_id:id, note:text(input.note), source:'app' });
   refreshReceivableStatus(id); return tx;
 }
 function updateReceivableMetadata(id, updates) {
@@ -468,7 +471,7 @@ function saveAccountBalance(input) {
   const month = monthKey(input.reporting_month), account = key(input.account_id); if (!/^\d{4}-\d{2}$/.test(month)) throw new Error('Reporting month must be YYYY-MM.');
   const accounts = configuredValues(TABLES.accounts,'account_id'); if (!accounts[account]) throw new Error('Account not found.');
   if (isCard(accounts[account])) throw new Error('A credit card has a bill, not a balance. Use Check the bill.');
-  const obj = { reporting_month: month, account_id: account, actual_balance: number(input.actual_balance), balance_observed_date: isoDate(input.balance_observed_date), source: text(input.source) || 'banking_app', status: 'confirmed', notes: text(input.notes) };
+  const obj = { reporting_month: month, account_id: account, actual_balance: strictNumber(input.actual_balance, 'Enter the actual balance as a number.'), balance_observed_date: isoDate(input.balance_observed_date), source: text(input.source) || 'banking_app', status: 'confirmed', notes: text(input.notes) };
   const sh = ensureSheet(TABLES.balances, HEADERS.AccountBalances); const rows = readRows(TABLES.balances); const existing = rows.find(function(r){ return r.reporting_month === month && r.account_id === account; });
   if (existing) { const row = rows.indexOf(existing) + 2; return updateObjectAt(sh,row,HEADERS.AccountBalances,obj); }
   return appendObject(TABLES.balances, HEADERS.AccountBalances,obj);
@@ -477,12 +480,12 @@ function valuationKeyMatch(v, x) { return v.reporting_month === x.reporting_mont
 function saveValuation(input) {
   const obj = {
     valuation_id: text(input.valuation_id) || newId('val'), reporting_month: monthKey(input.reporting_month), instrument_id: key(input.instrument_id), value_type: key(input.value_type),
-    amount: number(input.amount), source: text(input.source) || 'app_display', status: key(input.status) || 'provisional', value_observed_date: isoDate(input.value_observed_date),
+    amount: strictNumber(input.amount, 'Enter the value as a number.'), source: text(input.source) || 'app_display', status: key(input.status) || 'provisional', value_observed_date: isoDate(input.value_observed_date),
     statement_received_date: isoDate(input.statement_received_date), replaces_valuation_id: text(input.replaces_valuation_id), notes: text(input.notes)
   };
   if (!/^\d{4}-\d{2}$/.test(obj.reporting_month) || !obj.instrument_id || !obj.value_type) throw new Error('Valuation month, instrument and value type are required.');
   const instruments = configuredValues(TABLES.instruments,'instrument_id'); if (!instruments[obj.instrument_id]) throw new Error('Instrument not found.');
-  if (!(obj.amount >= 0)) throw new Error('Valuation amount is required.');
+  if (obj.amount < 0) throw new Error('The value cannot be negative.');
   const sh = ensureSheet(TABLES.valuations, HEADERS.Asset_Valuations); const rows = readRows(TABLES.valuations); const existing = rows.find(function(r){ return valuationKeyMatch(r,obj); });
   if (existing) { obj.valuation_id = existing.valuation_id; return updateObjectAt(sh, rows.indexOf(existing)+2, HEADERS.Asset_Valuations, obj); }
   return appendObject(TABLES.valuations, HEADERS.Asset_Valuations, obj);
@@ -496,11 +499,13 @@ function saveMonthSnapshot(month, status, rows) {
   if (!/^\d{4}-\d{2}$/.test(String(month || ''))) throw new Error('Reporting month is required for snapshot.');
   if (['provisional_closed','confirmed_closed'].indexOf(key(status)) < 0) throw new Error('Invalid snapshot status.');
   if (!rows || !rows.length) throw new Error('Snapshot rows are required.');
+  // Every amount is checked before the saved rows of the month are removed.
+  const amounts = rows.map(function(r) { return strictNumber(r.amount, 'The snapshot has no valid amount for ' + (text(r.instrument_id) || 'one of the rows') + '.'); });
   const sh = ensureSheet(TABLES.snapshots, HEADERS.Portfolio_Snapshots); const existing = readRows(TABLES.snapshots);
   for (let i = existing.length - 1; i >= 0; i--) { if (existing[i].reporting_month === month) sh.deleteRow(i + 2); }
-  rows.forEach(function(r) {
+  rows.forEach(function(r, i) {
     appendObject(TABLES.snapshots, HEADERS.Portfolio_Snapshots, {
-      snapshot_id: text(r.snapshot_id) || newId('snap'), reporting_month: month, instrument_id: key(r.instrument_id), amount: number(r.amount),
+      snapshot_id: text(r.snapshot_id) || newId('snap'), reporting_month: month, instrument_id: key(r.instrument_id), amount: amounts[i],
       value_basis: key(r.value_basis) || 'compiled_month_end', status: key(status), source_reference: text(r.source_reference), notes: text(r.notes)
     });
   });

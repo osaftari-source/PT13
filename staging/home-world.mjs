@@ -58,8 +58,8 @@ export async function world({tables=homeSheet(),root='.',day=TODAY}={}){
     r.setHeader('content-type',types[file.split('.').pop()]||'text/plain');r.end(readFileSync(file))
   }).listen(0);await new Promise(r=>server.once('listening',r))
   const origin=`http://127.0.0.1:${server.address().port}`,browser=await chromium.launch()
-  const open=async(width=390,{scheme='light',height=850,scale=1,touch=false,change='',...context}={})=>{
-    const c=await browser.newContext({viewport:{width,height},colorScheme:scheme,serviceWorkers:'block',deviceScaleFactor:scale,hasTouch:touch,...context});await c.route('**/*',x=>x.request().url().startsWith(origin)?x.continue():x.abort())
+  const open=async(width=390,{scheme='light',height=850,scale=1,touch=false,change='',noChart=false,...context}={})=>{
+    const c=await browser.newContext({viewport:{width,height},colorScheme:scheme,serviceWorkers:'block',deviceScaleFactor:scale,hasTouch:touch,...context});await c.route('**/*',x=>x.request().url().startsWith(origin)?x.continue():x.abort());if(noChart)await c.route('**/chart.umd.js*',x=>x.abort())
     const p=await c.newPage();p.setDefaultTimeout(5000);p.on('pageerror',e=>problems.push(e.message));p.on('dialog',d=>{p.said=d.message();d.accept()});await p.clock.setFixedTime(new Date(day+'T12:00:00'))
     await p.addInitScript(o=>{localStorage.setItem('pt13_endpoint',o+'/api');localStorage.setItem('pt13_token','demo');localStorage.setItem('pt13_pin_hash','x');sessionStorage.setItem('pt13_unlocked_until','9999999999999')},origin)
     await p.goto(origin+'/index.html');await p.evaluate(async code=>{window.said=[];const show=toast;toast=m=>{said.push(m);show(m)};ensurePrivateDataset(await post('getAll'));await syncData(false);if(code){(0,eval)(code);renderApp()}},change);await p.waitForFunction(()=>document.querySelector('#page').children.length>0);return p
