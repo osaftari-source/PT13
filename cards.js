@@ -33,6 +33,13 @@ function cardPayments(id){return (S.data?.transactions||[]).filter(t=>key(t.tran
 // The full amount the bank charges. A refund counts as minus. personalExpense() is the owner's own part of it.
 function cardAmount(t){return key(t.transaction_type)==='card_refund'?-n(t.amount):n(t.amount)}
 const cardSum=(rows,pick)=>rows.reduce((s,t)=>s+pick(t),0);
+// Subscriptions on all cards. The Sheet keeps yearly subscriptions and yearly card fees under one kind, so a yearly charge with the word "fee", "fees" or "iuran" in its name is left out.
+// One that ended is not listed. One that starts later is listed, but not in the totals.
+function cardSubscriptions(month=thisMonth()){
+  const list=cardAccounts().flatMap(cardBaseItems).filter(i=>{const end=String(i.end_month||'').slice(0,7);return(key(i.kind)==='subscription'||(key(i.kind)==='yearly'&&!/\b(fees?|iuran)\b/i.test(i.display_name)))&&(!end||end>=month)}).map(i=>({...i,later:String(i.start_month||'').slice(0,7)>month})).sort((a,b)=>n(b.amount)-n(a.amount));
+  const monthly=list.filter(i=>key(i.kind)==='subscription'),yearly=list.filter(i=>key(i.kind)==='yearly'),total=rows=>cardSum(rows.filter(i=>!i.later),i=>n(i.amount));
+  return{monthly,yearly,perMonth:total(monthly),perYear:total(monthly)*12+total(yearly)};
+}
 function cardBaseItems(id){return (S.data?.cardBase||[]).filter(i=>key(i.account_id)===key(id)&&bool(i.active))}
 
 /* ---------- Settings ---------- */
@@ -122,7 +129,7 @@ function touchesCardOpening(t){return key(t?.category_id)==='credit_card'&&!isCa
 const CARD_OPENING_WARNING='This card payment may have lowered an opening bill. If you change it, correct that card\'s opening bill too.';
 
 /* ---------- Pages ---------- */
-// S.cardView: {type:'cards'} or {type:'card',id}, shown over the page it was opened from.
+// S.cardView: {type:'cards'}, {type:'card',id} or {type:'subscriptions'}, shown over the page it was opened from.
 // Each step remembers the page, the card view and the scroll position; Back returns to the same place.
 function showPage(page,view=null){if(S.page!==page)S.txnPage=0;S.page=page;S.cardView=view||(page==='cards'?{type:'cards'}:null);if(page==='transactions')S.txnPage=0;renderApp();window.scrollTo({top:0,left:0,behavior:'instant'})}
 function openStep(page,{view=null,month=''}={}){S.cardStack=[...(S.cardStack||[]),{page:S.page,view:S.cardView||null,y:window.scrollY}];history.pushState({portosStep:true},'');if(month)S.month=month;showPage(page,view)}
@@ -137,7 +144,7 @@ function resetCardView(){const depth=(S.cardStack||[]).length;S.cardStack=[];S.c
 // A page chosen in the side menu has no step. On a narrow screen its Back goes to All, where it is listed.
 function goBack(){if((S.cardStack||[]).length)history.back();else navigateToPage('all')}
 window.addEventListener('popstate',closeStep);
-function cardViewTitle(){return !S.cardView?'':S.cardView.type==='card'?displayAcc(S.cardView.id):'Credit cards'}
+function cardViewTitle(){return !S.cardView?'':S.cardView.type==='card'?displayAcc(S.cardView.id):S.cardView.type==='subscriptions'?'Subscriptions':'Credit cards'}
 
 const cardLine=(label,value,sub='',cls='')=>`<div class="row"><div class="row-label">${label}${sub?`<div class="row-sub">${sub}</div>`:''}</div><div class="row-val ${cls}">${value}</div></div>`;
 const cardEstimateText=value=>value<0?`${money(-value)} in your favour`:money(value);
@@ -160,8 +167,22 @@ function renderCards(){
     if(!state)return `<button type="button" class="card card-open" data-card-open="${esc(id)}"><div class="card-open-head"><span class="card-name">${esc(displayAcc(id))}</span>${uiIcon('chevronRight')}</div><p class="card-note">Not started</p></button>`;
     return `<button type="button" class="card card-open" data-card-open="${esc(id)}"><div class="card-open-head"><span class="card-name">${esc(displayAcc(id))}</span>${uiIcon('chevronRight')}</div><span class="metric-value">${money(cardSpending(month,[id]).spent)}</span><p class="card-note">Next bill, estimated ${cardEstimateText(state.estimate)}${state.billMissing?' · Bill not entered yet':''}</p></button>`;
   };
-  $('page').innerHTML=`<div class="card card-summary"><div class="metric-label">Spent this month · ${esc(monthLabel(month))}</div><div class="metric-value">${money(total.spent)}</div>${cardLimitHtml(month)}${cardLine('Extras','<span>'+money(total.extras)+'</span>','Count towards the limit')}${cardLine('Base charges',money(total.base),'Instalments, subscriptions and fees')}${startsNow?'<p class="card-note">This month counts purchases made after each card\'s opening bill.</p>':''}<div class="inline-actions"><button type="button" class="small-btn card-tap" id="cardLimitEdit">${cardLimit(month)?'Change limit':'Set limit'}</button></div></div><div class="card-tiles">${ids.map(tile).join('')}</div>`;
-  $('cardLimitEdit').onclick=openCardLimit;
+  $('page').innerHTML=`<div class="card card-summary"><div class="metric-label">Spent this month · ${esc(monthLabel(month))}</div><div class="metric-value">${money(total.spent)}</div>${cardLimitHtml(month)}${cardLine('Extras','<span>'+money(total.extras)+'</span>','Count towards the limit')}${cardLine('Base charges',money(total.base),'Instalments, subscriptions and fees')}${startsNow?'<p class="card-note">This month counts purchases made after each card\'s opening bill.</p>':''}<div class="inline-actions"><button type="button" class="small-btn card-tap" id="cardLimitEdit">${cardLimit(month)?'Change limit':'Set limit'}</button></div></div>${cardSubscriptionsRow()}<div class="card-tiles">${ids.map(tile).join('')}</div>`;
+  $('cardLimitEdit').onclick=openCardLimit;if($('cardSubscriptions'))$('cardSubscriptions').onclick=()=>openCardView({type:'subscriptions'});
+}
+function cardSubscriptionsRow(){
+  const {monthly,yearly,perMonth}=cardSubscriptions(),count=rows=>rows.filter(i=>!i.later).length;if(!monthly.length&&!yearly.length)return '';
+  return `<div class="card list-card">${homeRow('id="cardSubscriptions"','Subscriptions',[count(monthly)?`${count(monthly)} monthly`:'',count(yearly)?`${count(yearly)} yearly`:''].filter(Boolean).join(', ')||'Starting later',`${money(perMonth)}<small>a month</small>`,'per-month')}</div>`;
+}
+function renderSubscriptions(){
+  const {monthly,yearly,perMonth,perYear}=cardSubscriptions();
+  const row=i=>{
+    const start=String(i.start_month||'').slice(0,7),when=i.later?`from ${monthLabel(start)}`:key(i.kind)==='yearly'?`every ${new Date(`${start}-01T00:00:00`).toLocaleDateString('en-GB',{month:'long'})}`:n(i.usual_day)?`around day ${n(i.usual_day)}`:'';
+    return homeRow(`data-card-base="${esc(i.base_item_id)}" data-card-id="${esc(i.account_id)}"`,esc(i.display_name),[esc(displayAcc(i.account_id)),when,i.end_month?`until ${monthLabel(String(i.end_month).slice(0,7))}`:'',key(i.amount_status)==='estimated'?'estimated':''].filter(Boolean).join(' · '),money(i.amount));
+  };
+  const part=(title,rows)=>rows.length?`<h2 class="section-title">${title} <span>Tap to change</span></h2><div class="card list-card">${rows.map(row).join('')}</div>`:'';
+  $('page').innerHTML=`<div class="card card-summary"><div class="metric-label">Subscriptions a month, all cards</div><div class="metric-value">${money(perMonth)}</div>${cardLine('In a full year',money(perYear),yearly.length?'If they all continue, yearly ones at full price':'If they all continue')}</div>${part('Monthly',monthly)}${part('Yearly, not in the monthly total',yearly)}${monthly.length||yearly.length?'':'<div class="card"><div class="empty">No subscriptions on your cards.</div></div>'}`;
+  qa('[data-card-base]').forEach(b=>b.onclick=()=>openCardBase(b.dataset.cardId,b.dataset.cardBase));
 }
 function cardBaseRow(item){
   const kind=key(item.kind),when=kind==='yearly'?new Date(`${String(item.start_month).slice(0,7)}-01T00:00:00`).toLocaleDateString('en-GB',{month:'long'}):n(item.usual_day)?`around day ${n(item.usual_day)}`:'';
@@ -201,7 +222,7 @@ function renderCard(){
 }
 function renderCardView(){
   if(!cardMenuAvailable()||(S.cardView.type==='card'&&!cardAccounts().includes(key(S.cardView.id)))){resetCardView();if(S.page==='cards')S.page='home';renderNav();renderTopbar();renderPage();return}
-  if(S.cardView.type==='card')renderCard();else renderCards();
+  if(S.cardView.type==='card')renderCard();else if(S.cardView.type==='subscriptions')renderSubscriptions();else renderCards();
   bindCardOpen();groupSections();
 }
 function bindCardOpen(){qa('[data-card-open]').forEach(b=>b.onclick=()=>openCardView(b.dataset.cardOpen?{type:'card',id:b.dataset.cardOpen}:{type:'cards'}))}

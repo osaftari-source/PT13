@@ -1,4 +1,4 @@
-/* PortOS look · OS v13.7.0. Loaded after styles.css. Appearance only: nothing is hidden here.
+/* PortOS look · OS v13.8.0. Loaded after styles.css. Appearance only: nothing is hidden here.
    One glass look for the whole app: soft color behind everything, clear panels on top.
    Text 28, 20, 15, 13 and 12 px (16 px in form fields). Spacing in steps of 4.
    Only the bars, the stacks of cards and the forms blur what is behind them.
@@ -149,7 +149,7 @@ select option,select optgroup{background:var(--solid);color:var(--ink)}
 .list-row{display:flex;flex-wrap:wrap;align-items:center;gap:0 12px;width:100%;min-height:52px;padding:10px 16px;border:0;border-top:1px solid var(--line);background:none;font-size:15px;line-height:20px}
 .list-row:first-child,.budget-row:first-child{border-top:0}
 .list-row.static{cursor:default}.list-row>span{flex:1 1 0;min-width:0;overflow-wrap:anywhere}
-.list-row small{display:block;margin-top:2px;color:var(--ink-3)}.list-row b{font-weight:500;white-space:nowrap;font-variant-numeric:tabular-nums}
+.list-row small{display:block;margin-top:2px;color:var(--ink-3)}.list-row b{font-weight:500;white-space:nowrap;font-variant-numeric:tabular-nums}.list-row b.per-month{text-align:right}
 .list-action{flex:0 0 100%;margin-top:8px}
 .alert-open{width:100%;align-items:center;min-height:44px}.alert-open span{flex:1}
 .alert-open>.ui-svg:last-child{color:var(--ink-3)!important}
