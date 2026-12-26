@@ -227,6 +227,7 @@ function deskBudgets(){
 /* ---------- Credit cards ---------- */
 // The existing card pages, with every card above them to choose from.
 function deskCardView(){
+  if(S.cardView.type==='subscriptions')return;
   const one=S.cardView.type==='card'?key(S.cardView.id):'',items=cardStackItems(currentAnalysisMonth());
   qa('.card-tiles').forEach(e=>{const part=e.closest('.part');e.remove();if(part&&!part.children.length)part.remove()});arrangeParts();
   $('page').insertAdjacentHTML('afterbegin',`<div class="tiles card-choice">${items.map(x=>tileHtml(x,`data-card-tile="${esc(x.id)}"`,x.id===one)).join('')}</div>`);
