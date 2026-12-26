@@ -33,10 +33,10 @@ function cardPayments(id){return (S.data?.transactions||[]).filter(t=>key(t.tran
 // The full amount the bank charges. A refund counts as minus. personalExpense() is the owner's own part of it.
 function cardAmount(t){return key(t.transaction_type)==='card_refund'?-n(t.amount):n(t.amount)}
 const cardSum=(rows,pick)=>rows.reduce((s,t)=>s+pick(t),0);
-// Subscriptions on all cards. The Sheet keeps yearly subscriptions and yearly card fees under one kind, so a yearly charge named "fee" is left out.
+// Subscriptions on all cards. The Sheet keeps yearly subscriptions and yearly card fees under one kind, so a yearly charge with the word "fee", "fees" or "iuran" in its name is left out.
 // One that ended is not listed. One that starts later is listed, but not in the totals.
 function cardSubscriptions(month=thisMonth()){
-  const list=cardAccounts().flatMap(cardBaseItems).filter(i=>{const end=String(i.end_month||'').slice(0,7);return(key(i.kind)==='subscription'||(key(i.kind)==='yearly'&&!/\bfee\b/i.test(i.display_name)))&&(!end||end>=month)}).map(i=>({...i,later:String(i.start_month||'').slice(0,7)>month})).sort((a,b)=>n(b.amount)-n(a.amount));
+  const list=cardAccounts().flatMap(cardBaseItems).filter(i=>{const end=String(i.end_month||'').slice(0,7);return(key(i.kind)==='subscription'||(key(i.kind)==='yearly'&&!/\b(fees?|iuran)\b/i.test(i.display_name)))&&(!end||end>=month)}).map(i=>({...i,later:String(i.start_month||'').slice(0,7)>month})).sort((a,b)=>n(b.amount)-n(a.amount));
   const monthly=list.filter(i=>key(i.kind)==='subscription'),yearly=list.filter(i=>key(i.kind)==='yearly'),total=rows=>cardSum(rows.filter(i=>!i.later),i=>n(i.amount));
   return{monthly,yearly,perMonth:total(monthly),perYear:total(monthly)*12+total(yearly)};
 }
@@ -172,7 +172,7 @@ function renderCards(){
 }
 function cardSubscriptionsRow(){
   const {monthly,yearly,perMonth}=cardSubscriptions(),count=rows=>rows.filter(i=>!i.later).length;if(!monthly.length&&!yearly.length)return '';
-  return `<div class="card list-card">${homeRow('id="cardSubscriptions"','Subscriptions',[count(monthly)?`${count(monthly)} monthly`:'',count(yearly)?`${count(yearly)} yearly`:''].filter(Boolean).join(', '),`${money(perMonth)}<small>a month</small>`,'per-month')}</div>`;
+  return `<div class="card list-card">${homeRow('id="cardSubscriptions"','Subscriptions',[count(monthly)?`${count(monthly)} monthly`:'',count(yearly)?`${count(yearly)} yearly`:''].filter(Boolean).join(', ')||'Starting later',`${money(perMonth)}<small>a month</small>`,'per-month')}</div>`;
 }
 function renderSubscriptions(){
   const {monthly,yearly,perMonth,perYear}=cardSubscriptions();
@@ -181,7 +181,7 @@ function renderSubscriptions(){
     return homeRow(`data-card-base="${esc(i.base_item_id)}" data-card-id="${esc(i.account_id)}"`,esc(i.display_name),[esc(displayAcc(i.account_id)),when,i.end_month?`until ${monthLabel(String(i.end_month).slice(0,7))}`:'',key(i.amount_status)==='estimated'?'estimated':''].filter(Boolean).join(' · '),money(i.amount));
   };
   const part=(title,rows)=>rows.length?`<h2 class="section-title">${title} <span>Tap to change</span></h2><div class="card list-card">${rows.map(row).join('')}</div>`:'';
-  $('page').innerHTML=`<div class="card card-summary"><div class="metric-label">Subscriptions a month, all cards</div><div class="metric-value">${money(perMonth)}</div>${cardLine('In a full year',money(perYear),yearly.length?'12 months, plus the yearly ones at full price':'12 months')}</div>${part('Monthly',monthly)}${part('Yearly, not in the monthly total',yearly)}${monthly.length||yearly.length?'':'<div class="card"><div class="empty">No subscriptions on your cards.</div></div>'}`;
+  $('page').innerHTML=`<div class="card card-summary"><div class="metric-label">Subscriptions a month, all cards</div><div class="metric-value">${money(perMonth)}</div>${cardLine('In a full year',money(perYear),yearly.length?'If they all continue, yearly ones at full price':'If they all continue')}</div>${part('Monthly',monthly)}${part('Yearly, not in the monthly total',yearly)}${monthly.length||yearly.length?'':'<div class="card"><div class="empty">No subscriptions on your cards.</div></div>'}`;
   qa('[data-card-base]').forEach(b=>b.onclick=()=>openCardBase(b.dataset.cardId,b.dataset.cardBase));
 }
 function cardBaseRow(item){
