@@ -17,11 +17,12 @@ for(const width of [360,390,1280]){
   assert.match(await flat('#cardSubscriptions'),/Subscriptions 3 monthly, 2 yearly Rp 120,000 a month/)
   // An earlier month chosen elsewhere does not change it.
   await p.evaluate(()=>{S.month='2027-04';renderApp()});assert.match(await flat('#cardSubscriptions'),/Rp 120,000/);await p.evaluate(()=>{S.month='2027-05';renderApp()})
-  await p.click('#cardSubscriptions');assert.match(await flat('.topbar h1'),/^Subscriptions$/)
+  if(width===1280){const [line,sum]=await Promise.all(['#cardSubscriptions','.card-summary'].map(x=>p.locator(x).boundingBox()));assert(line.x>=sum.x+sum.width&&Math.abs(line.y-sum.y)<12,'beside the summary')}
+  await p.click('#cardSubscriptions');assert.equal(await p.locator('[data-card-tile],.card-tiles').count(),0);assert.match(await flat('.topbar h1'),/^Subscriptions$/)
   const page=await flat('#page')
   assert.match(page,/all cards Rp 120,000 In a full year .* Rp 2,880,000/)
   assert.deepEqual(await p.locator('[data-card-base]').evaluateAll(x=>x.map(e=>e.dataset.cardBase)),['i7','i1','i2','i10','i3','i13'])
-  assert.match(page,/Demo Later BNI Demo Titanium Plus · from Jul 2027/);assert.match(page,/Demo Office BNI Demo Gold · every November Rp 1,200,000/);assert.match(page,/<i>Demo<\/i> Last Month/)
+  assert.match(page,/Demo Later BNI Demo Titanium Plus · from Jul 2027/);assert.match(page,/Demo Office BNI Demo Gold · every November Rp 1,200,000/);assert.match(page,/<i>Demo<\/i> Last Month .* until May 2027/);assert.match(page,/Demo Cloud BSI Demo Green · around day 28 · estimated/)
   assert.doesNotMatch(page,/\bfees?\b|iuran|Ended|Stopped|Phone Plan|Old Card/i)
   assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false)
   await p.evaluate(()=>{S.masked=true;renderApp()});assert.doesNotMatch(await flat('#page'),/120,000|2,880,000|65,000/);await p.evaluate(()=>{S.masked=false;renderApp()})
@@ -29,6 +30,9 @@ for(const width of [360,390,1280]){
     await p.click('[data-card-base=i1]');await p.fill('#card-amount','75000');await p.click('#cardForm [type=submit]');await p.waitForFunction(()=>!document.querySelector('.modal')&&!S.busy)
     assert.match(await flat('#page'),/all cards Rp 130,000/)
     await p.click('[data-card-base=i1]');await p.fill('#card-amount','65000');await p.click('#cardForm [type=submit]');await p.waitForFunction(()=>!document.querySelector('.modal')&&!S.busy);ok('changing one from the list updates the total')
+    await p.click('[data-card-base=i10]');await p.click('#cardBaseStop');await p.waitForFunction(()=>!document.querySelector('.modal')&&!S.busy)
+    assert.match(await flat('#page'),/all cards Rp 110,000/);assert.equal(await p.locator('[data-card-base=i10]').count(),0);ok('stopping one from the list takes it off')
+    await p.evaluate(()=>{S.data.cardBase.find(i=>i.base_item_id==='i10').active=true;renderApp()});w.sheet.sheets.Card_Base.grid.find(x=>x[0]==='i10')[10]=true
   }
   await p.click('#backBtn');await p.waitForSelector('#cardSubscriptions');assert.equal(await p.locator('.topbar h1').innerText(),'Credit cards')
   await p.evaluate(()=>{S.kept=S.data.cardBase;S.data.cardBase=S.kept.filter(i=>i.base_item_id==='i7');renderApp()});assert.match(await flat('#cardSubscriptions'),/Subscriptions Starting later Rp 0 a month/);await p.evaluate(()=>{S.data.cardBase=S.kept})
