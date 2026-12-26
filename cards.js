@@ -33,8 +33,6 @@ function cardPayments(id){return (S.data?.transactions||[]).filter(t=>key(t.tran
 // The full amount the bank charges. A refund counts as minus. personalExpense() is the owner's own part of it.
 function cardAmount(t){return key(t.transaction_type)==='card_refund'?-n(t.amount):n(t.amount)}
 const cardSum=(rows,pick)=>rows.reduce((s,t)=>s+pick(t),0);
-function cardBaseItems(id){return (S.data?.cardBase||[]).filter(i=>key(i.account_id)===key(id)&&bool(i.active))}
-
 // Subscriptions on all cards. The Sheet keeps yearly subscriptions and yearly card fees under one kind, so a yearly charge named "fee" is left out.
 // One that ended is not listed. One that starts later is listed, but not in the totals.
 function cardSubscriptions(month=thisMonth()){
@@ -42,6 +40,7 @@ function cardSubscriptions(month=thisMonth()){
   const monthly=list.filter(i=>key(i.kind)==='subscription'),yearly=list.filter(i=>key(i.kind)==='yearly'),total=rows=>cardSum(rows.filter(i=>!i.later),i=>n(i.amount));
   return{monthly,yearly,perMonth:total(monthly),perYear:total(monthly)*12+total(yearly)};
 }
+function cardBaseItems(id){return (S.data?.cardBase||[]).filter(i=>key(i.account_id)===key(id)&&bool(i.active))}
 
 /* ---------- Settings ---------- */
 // Google Sheets stores 21% as 0.21. A plain 21 is read as 21% too.
