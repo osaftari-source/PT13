@@ -1,4 +1,4 @@
-// Run from the PT13 root: node staging/script-safety.test.mjs [other apps-script.gs]
+// Run from the PT13 root: node staging/script-safety.test.mjs [other apps-script.gs] [previous apps-script.gs]
 // Text stays text, every save takes the lock once, and an invalid number is refused. Simulated Google Sheet, invented amounts.
 import assert from 'node:assert/strict'
 import {backend,demoSheet,FORMULA} from './fake-google.mjs'
@@ -65,5 +65,12 @@ test('a snapshot with one invalid amount leaves the saved month as it was',()=>{
   const b=start(),save=rows=>({reporting_month:'2027-05',status:'confirmed_closed',rows});b.ok('saveMonthSnapshot',save([{instrument_id:'luna',amount:7},{instrument_id:'orbit',amount:0}]))
   for(const bad of ['',null,'abc'])b.no('saveMonthSnapshot',save([{instrument_id:'luna',amount:8},{instrument_id:'orbit',amount:bad}]),/no valid amount for orbit/)
   assert.deepEqual(b.rows('Portfolio_Snapshots').map(r=>r.amount),[7,0]);b.ok('saveMonthSnapshot',save([{instrument_id:'luna',amount:9}]));assert.deepEqual(b.rows('Portfolio_Snapshots').map(r=>r.amount),[9])
+})
+if(process.argv[3])test('the previous script reads what this one wrote, writes to it, and this one reads that again',()=>{
+  const b=start();b.ok('addTransaction',{transaction:buy({note:EVIL})});b.ok('addTransaction',{transaction:buy({note:'Lunch'})});b.ok('saveAccountBalance',{balance:balance({notes:'+1'})});b.ok('saveValuation',{valuation:value()});b.ok('saveMonthSnapshot',{reporting_month:'2027-04',status:'confirmed_closed',rows:[{instrument_id:'luna',amount:7}]})
+  const grids=x=>Object.fromEntries(Object.entries(x.sheets).map(([k,s])=>[k,s.grid])),all=x=>{const r=x.call('getAll');assert(r.ok,r.error);const {lastSync,version,...rest}=JSON.parse(JSON.stringify(r));return rest}
+  const saved=all(b),old=backend(process.argv[3],grids(b));assert.deepEqual(all(old),saved);assert.deepEqual(Object.keys(grids(old)),Object.keys(grids(b)))
+  const t=saved.transactions.find(x=>x.note==='Lunch'),r=old.call('updateTransaction',{transaction_id:t.transaction_id,transaction:{...t,amount:12}});assert(r.ok,r.error);assert(old.call('saveAccountBalance',{balance:balance({actual_balance:90})}).ok)
+  const again=all(backend(process.argv[2],grids(old)));assert.equal(again.transactions.find(x=>x.note==='Lunch').amount,12);assert.equal(again.transactions.find(x=>x.note!=='Lunch').note,EVIL);assert.equal(again.accountBalances[0].actual_balance,90)
 })
 console.log(`${count} safety tests passed`)

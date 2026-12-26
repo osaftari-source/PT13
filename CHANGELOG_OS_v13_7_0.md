@@ -25,9 +25,11 @@ The app and the script work with each other's previous version, so they can go l
 - The tests use a simulated Google Sheet. After the deployment, save one test note that starts with `=` and check in the Sheet
   that it shows as text, then delete it.
 
-Going back: app v13.6.1 (`b312d09`), script v13.1.0. Nothing new is stored.
+Going back: app v13.6.1 (`b312d09`), script v13.1.0. Nothing new is stored. Script v13.1.0 reads and edits what this version wrote,
+but an entry whose text starts with `=` or `+` becomes a formula again when it is edited there, as before.
 
 ## Tests
 
-    node staging/script-safety.test.mjs
+    node staging/script-safety.test.mjs apps-script.gs <v13.1.0 apps-script.gs>
+    NODE_PATH=$(npm root -g) node staging/home-baseline.mjs <folder with v13.6.1>
     NODE_PATH=$(npm root -g) node staging/home-browser.test.mjs <folder with v13.6.1>
