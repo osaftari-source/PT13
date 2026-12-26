@@ -1,4 +1,5 @@
 // A small stand-in for the Google services used by apps-script.gs. Invented data only, nothing leaves this process.
+import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {randomUUID} from 'node:crypto'
 import vm from 'node:vm'
@@ -27,9 +28,9 @@ function sheet(grid){
 }
 export function backend(path,tables){
   const sheets=Object.fromEntries(Object.entries(tables).map(([name,grid])=>[name,sheet(structuredClone(grid))]))
-  const lock={held:false,taken:0}
+  const lock={held:false,taken:0,flushed:0}
   const google={console,Date,
-    SpreadsheetApp:{getActiveSpreadsheet:()=>({getSheetByName:n=>sheets[n]||null,insertSheet:n=>sheets[n]=sheet([])})},
+    SpreadsheetApp:{getActiveSpreadsheet:()=>({getSheetByName:n=>sheets[n]||null,insertSheet:n=>sheets[n]=sheet([])}),flush(){assert(lock.held,'written before the lock is released');lock.flushed++}},
     Utilities:{getUuid:randomUUID,formatDate:(d,_,f)=>d.toISOString().slice(0,f==='yyyy-MM'?7:10)},
     Session:{getScriptTimeZone:()=>'UTC'},
     LockService:{getScriptLock:()=>({waitLock(){if(lock.held)throw new Error('lock taken twice');lock.held=true;lock.taken++},releaseLock(){lock.held=false}})},

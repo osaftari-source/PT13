@@ -160,7 +160,8 @@ function monthKey(v) {
 }
 function withLock(work) {
   const lock = LockService.getScriptLock(); lock.waitLock(30000);
-  try { return work(); } finally { lock.releaseLock(); }
+  // Google Sheets can hold writes back, so they are sent before the next save may start.
+  try { return work(); } finally { try { SpreadsheetApp.flush(); } finally { lock.releaseLock(); } }
 }
 function has(obj, field) { return !!obj && obj[field] !== undefined && obj[field] !== null; }
 function strictNumber(v, message) {
@@ -427,8 +428,7 @@ function recordReimbursement(id, input) {
 }
 
 function createReceivable(input) {
-  const lock = LockService.getScriptLock(); lock.waitLock(30000);
-  try {
+  return withLock(function() {
     const amount = number(input.original_amount || input.amount); if (!(amount > 0)) throw new Error('Receivable amount must be greater than zero.');
     const reference = text(input.short_reference); if (!reference) throw new Error('Short reference is required.');
     const account = key(input.source_account_id || input.account_id); const accounts = configuredValues(TABLES.accounts,'account_id');
@@ -440,7 +440,7 @@ function createReceivable(input) {
     appendObject(TABLES.receivables, HEADERS.Receivables, rec);
     const tx = appendTransaction({ transaction_type:'receivable_out', transaction_date:rec.origination_date, amount:amount, account_id:account, receivable_id:rec.receivable_id, note:reference, source:'app' });
     return { receivable: rec, transaction: tx };
-  } finally { lock.releaseLock(); }
+  });
 }
 function outstandingFor(receivableId) {
   const rec = readRows(TABLES.receivables).filter(function(r){ return r.receivable_id === receivableId; })[0]; if (!rec) throw new Error('Receivable not found.');

@@ -8,7 +8,7 @@ The app and the script work with each other's previous version, so they can go l
 - Text that starts with `=`, `+`, `-` or `@` is saved as text. Before, Google Sheets read a note starting with `=` as a formula.
   This holds for every text the script writes.
 - Balances, investment values, month snapshots, loan repayments and loan details take the same lock as transactions, so two
-  saves wait for each other.
+  saves wait for each other. The Sheet has every change of a save before the next one starts.
 - A balance, investment value or snapshot amount that is not a number is refused. Before, it was saved as 0. A negative
   balance, 0 and thousands commas are still accepted.
 - A snapshot is checked completely before the saved month is replaced.

@@ -25,6 +25,11 @@ test('text that looks like a formula is stored as text, exactly as written',()=>
   }
   assert.deepEqual(b.formulas(),[])
 })
+test('a formula in a date does not reach the month or any other cell',()=>{
+  const b=start();for(const transaction_date of ['=A1+B1','=A1+B1x','+A1','2027-05-12=A1'])b.call('addTransaction',{transaction:buy({transaction_date})})
+  for(const reporting_month of ['=A1+B1','+A1']){b.call('saveAccountBalance',{balance:balance({reporting_month})});b.call('saveValuation',{valuation:value({reporting_month})});b.call('saveCardBase',{item:{account_id:'cc_one',kind:'subscription',display_name:'Demo',amount:1,start_month:reporting_month,end_month:reporting_month,category_id:'fun'}})}
+  assert.deepEqual(b.formulas(),[])
+})
 test('it stays the same after an edit, and after a repayment rewrites the row',()=>{
   const b=start(),id=b.ok('addTransaction',{transaction:buy({note:EVIL,transaction_type:'split_bill',my_share:4})}).transaction.transaction_id,note=()=>b.rows('Workbook')[0].note
   for(let i=0;i<2;i++){const t=b.ok('getAll').transactions[0];b.ok('updateTransaction',{transaction_id:id,transaction:t});assert.equal(note(),EVIL)}
@@ -43,7 +48,7 @@ test('every other place that takes text',()=>{
   assert.deepEqual(b.formulas(),[]);assert.equal(b.ok('getAll').cardBase[0].display_name,EVIL);assert.equal(b.ok('getAll').cardBase[0].start_month,'2027-01')
 })
 test('each save takes the lock exactly once',()=>{
-  const b=start(),once=(action,body)=>{const n=b.lock.taken,r=b.ok(action,body);assert.equal(b.lock.taken,n+1,action);return r}
+  const b=start(),once=(action,body)=>{const n=b.lock.taken,r=b.ok(action,body);assert.equal(b.lock.taken,n+1,action);assert.equal(b.lock.flushed,b.lock.taken,action);return r}
   once('saveAccountBalance',{balance:balance()});once('saveValuation',{valuation:value()});once('confirmValuation',{valuation:value()})
   once('saveMonthSnapshot',{reporting_month:'2027-05',status:'confirmed_closed',rows:[{instrument_id:'luna',amount:1}]})
   const id=once('createReceivable',{receivable:{short_reference:'Demo',original_amount:50,source_account_id:'bank',origination_date:'2027-05-01'}}).result.receivable.receivable_id
