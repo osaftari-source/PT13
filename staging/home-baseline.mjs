@@ -1,14 +1,14 @@
-// Run from the PT13 root: NODE_PATH=$(npm root -g) node staging/home-baseline.mjs <folder with v13.8.0>
-// v13.9.0 gives each cash account a page of its own, opened from its card on Home. Nothing else may look different: apart from the listed functions, app.js, cards.js, home.js and desk.js must be the same text as before, and so must apps-script.gs and styles.css.
+// Run from the PT13 root: NODE_PATH=$(npm root -g) node staging/home-baseline.mjs <folder with v13.9.0>
+// v13.10.0 adds spending and income to the page of a cash account. Nothing else may look different: apart from the listed functions, app.js, cards.js, home.js and desk.js must be the same text as before, and so must apps-script.gs and styles.css.
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {join} from 'node:path'
-const [,,base]=process.argv;assert(base,'give the folder with v13.8.0')
+const [,,base]=process.argv;assert(base,'give the folder with v13.9.0')
 const read=(dir,file)=>readFileSync(join(dir,file),'utf8')
 for(const file of ['apps-script.gs','styles.css'])assert.equal(read('.',file),read(base,file),file)
 // Top-level statements, by name. A statement runs until the next line that starts a new one.
 const parts=text=>{const out={};let name='start';for(const line of text.split('\n')){if(line.startsWith('//'))continue;const m=line.match(/^(?:async )?(?:function|const|let) ([\w$]+)/);if(m)name=m[1];out[name]=(out[name]||'')+line+'\n'}return out}
-const allowed={'app.js':['start','APP_VERSION','renderNav','renderTopbar'],'cards.js':['cardViewTitle','renderCardView'],'home.js':['bindStacks','CASH_ROWS','openCashAccount','bindCashOpen','renderCashAccount'],'desk.js':['deskHome','deskCardView','deskCashAccount']}
+const allowed={'app.js':['start','APP_VERSION','accountFlows'],'cards.js':[],'home.js':['accountFlowsHtml','renderCashAccount'],'desk.js':[]}
 let same=0
 for(const [file,names] of Object.entries(allowed)){
   const [old,now]=[base,'.'].map(dir=>parts(read(dir,file)))
@@ -16,20 +16,18 @@ for(const [file,names] of Object.entries(allowed)){
   console.log(file,'changed:',changed.join(', '));assert.deepEqual(changed.filter(name=>!names.includes(name)),[],file)
   same+=Object.keys(old).length-changed.filter(name=>name in old).length
 }
-console.log('ok',same,'functions and constants are the same text as in v13.8.0')
+console.log('ok',same,'functions and constants are the same text as in v13.9.0')
 
 // Both versions are drawn without the chart code. home-browser and desk-browser cover the charts.
-// The pages of v13.8.0, the report, its print version and the requests, drawn by both versions from the same data.
+// The pages of v13.9.0, the report, its print version and the requests, drawn by both versions from the same data.
 const {world}=await import('./home-world.mjs'),old=await world({root:base}),now=await world()
 for(const [width,scheme] of [[390,'light'],[390,'dark'],[1280,'light']]){
   const pages=await Promise.all([old,now].map(w=>w.open(width,{scheme,change:'',noChart:true})))
   for(const page of ['home','transactions','budgets','cash','investments','cards','owed','deploy','analysis','dashboard','monthly','portfolio','settings'])for(const masked of [false,true]){
-    const [a,b]=await Promise.all(pages.map(p=>p.evaluate(([page,masked])=>{S.masked=masked;S.data.lastSync='';navigateToPage(page);return document.getElementById('page').innerHTML.replace(/13\.\d\.\d/g,'version').replace(/127\.0\.0\.1:\d+|[\d.]*:\d+\/api/g,'')},[page,masked])))
-    // On a wide screen the cash cards of Home name their account instead of the page with all of them.
-    const frame=x=>x.replace(/data-cash-open="\w+"/g,'data-open="cash" data-month-now=""');assert.equal(frame(b)!==b,page==='home'&&width>=980)
-    assert.equal(frame(b),a,`${page}, ${width}, masked ${masked}`)
+    const [a,b]=await Promise.all(pages.map(p=>p.evaluate(([page,masked])=>{S.masked=masked;S.data.lastSync='';navigateToPage(page);return document.getElementById('page').innerHTML.replace(/13\.\d+\.\d/g,'version').replace(/127\.0\.0\.1:\d+|[\d.]*:\d+\/api/g,'')},[page,masked])))
+    assert.equal(b,a,`${page}, ${width}, masked ${masked}`)
   }
-  console.log('ok',width,scheme,'the pages of v13.8.0 have the same content')
+  console.log('ok',width,scheme,'the pages of v13.9.0 have the same content')
   for(const media of ['screen','print']){
     // On a wide screen the report gets a fixed width here.
     const shots=await Promise.all(pages.map(async p=>{

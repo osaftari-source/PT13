@@ -1,6 +1,6 @@
 'use strict';
-/* PortOS OS v13.9.0 — Monthly Financial Command Centre. */
-const APP_VERSION='OS v13.9.0';
+/* PortOS OS v13.10.0 — Monthly Financial Command Centre. */
+const APP_VERSION='OS v13.10.0';
 const K={endpoint:'pt13_endpoint',token:'pt13_token',cache:'pt13_cache',pin:'pt13_pin_hash',salt:'pt13_pin_salt',mask:'pt13_values_masked',unlocked:'pt13_unlocked_until',away:'pt13_away_at',theme:'pt13_theme',menu:'pt13_menu_closed'};
 const SESSION_MS=5*60*1000, AWAY_MS=60*1000;
 function uiIcon(name){
@@ -364,6 +364,13 @@ function effectiveReallocationFor(month,instrumentId){const rows=actualReallocat
 function reallocationDeltaBetween(fromExclusive,toInclusive,instrumentId){return (S.data?.transactions||[]).filter(t=>key(t.transaction_type)==='reallocation'&&periodSortKey(t.reporting_month)>periodSortKey(fromExclusive)&&periodSortKey(t.reporting_month)<=periodSortKey(toInclusive)).reduce((s,t)=>s+reallocationDeltaForInstrument(t,instrumentId),0)}
 function isValuationIncomeCategory(categoryId){const c=maps().categories[key(categoryId)];return bool(c?.include_in_investment_earnings)&&!bool(c?.allow_transaction_entry)}
 function actualCashIncome(month){return transactions(month).filter(t=>key(t.transaction_type)==='income'&&!isValuationIncomeCategory(t.category_id)).reduce((s,t)=>s+n(t.amount),0)}
+// One cash account's own spending and income, by the same rules as the totals. An old card payment is left out and named
+// instead, because it paid for purchases made on the card. Missing wallet cash is spending of the wallet.
+function accountFlows(month,account){
+  const rows=transactions(month).filter(t=>key(t.account_id)===key(account)),sum=(list,value)=>list.reduce((s,t)=>s+value(t),0),cardPayment=t=>key(t.category_id)==='credit_card';
+  const spending=rows.filter(t=>consumptionExpense(t)!==0),own=spending.filter(t=>!cardPayment(t));
+  return{spent:sum(own,consumptionExpense),missing:sum(own.filter(isPostedCashGap),consumptionExpense),cardPayments:sum(spending.filter(cardPayment),consumptionExpense),shared:own.some(t=>key(t.transaction_type)==='split_bill'),income:sum(rows.filter(t=>key(t.transaction_type)==='income'&&!isValuationIncomeCategory(t.category_id)),t=>n(t.amount))};
+}
 function planCashIncome(month){return planRows(month,'income').filter(p=>!isValuationIncomeCategory(p.category_id)).reduce((s,p)=>s+n(p.planned_amount),0)}
 // Earlier versions recorded a cash shortfall as an expense right after a check that already included it.
 function isPostedCashGap(t){return !!t.from_balance_check||(key(t.category_id)==='cash_unaccounted'&&String(t.note||'').startsWith('Wallet reconciliation '))}
