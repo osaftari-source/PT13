@@ -154,13 +154,13 @@ function deskHome(){
   const rows=[...b.budgets].sort((x,y)=>y.actual/y.plan-x.actual/x.plan||x.label.localeCompare(y.label));
   $('page').innerHTML=`<section class="hero desk-hero"><div class="desk-hero-side"><button type="button" class="desk-own" data-open="dashboard" data-month-now><span class="metric-label">What I own</span><span class="hero-value">${compact(own.total)}</span><span class="home-growth">${growthText(growth)}</span></button><div id="deskSide" aria-live="polite">${forecastSideHtml(data,kind)}</div></div><div><div class="desk-chart-head">${forecastSwitch()}${pageLink('portfolio','Full forecast')}</div>${forecastChartHtml(data,kind)}${kind==='cash'?reserveNote(data):''}</div></section>
   <div class="shortcuts desk-shortcuts"><button type="button" id="homeSpend">${uiIcon('expense')}Add spending</button><button type="button" id="homeTransfer">${uiIcon('transfer')}Transfer</button><button type="button" id="homeReport">${uiIcon('monthly')}Monthly report</button></div>
-  <div class="desk-columns"><div>${homeTitle('Cash accounts','cash',`Total ${compact(cash.reduce((s,x)=>s+x.amount,0))}`)}${cash.length?`<div class="tiles">${cash.map(x=>tileHtml(x,'data-open="cash" data-month-now')).join('')}</div>`:'<div class="card empty">No cash accounts.</div>'}
+  <div class="desk-columns"><div>${homeTitle('Cash accounts','cash',`Total ${compact(cash.reduce((s,x)=>s+x.amount,0))}`)}${cash.length?`<div class="tiles">${cash.map(x=>tileHtml(x,`data-cash-open="${esc(x.id)}"`)).join('')}</div>`:'<div class="card empty">No cash accounts.</div>'}
   ${cardPart}
   ${homeTitle('Investments','investments','By institution')}${investmentTableHtml(month,own)}</div>
   <div>${homeTitle(split?'Free to spend':'Left to spend','budgets','All budgets')}${homeBudgetHtml(month)}${b.comparison&&rows.length?`<div class="card list-card desk-budgets">${rows.map(r=>`<div class="budget-row"><div class="budget-head"><span>${esc(r.label)}${levelTag(r.actual,r.plan)}</span><b class="${leftTone(r.left)}">${billTag(r,split)}</b></div>${budgetBar(r.actual,r.plan,month)}</div>`).join('')}</div>`:''}
   ${alerts||cards.length?`${homeTitle('Alerts')}${alerts}${cards.length?`<div class="dashboard-alerts">${cards.map(a=>`<button type="button" class="alert ${a.level} alert-open" data-card-open="${esc(a.id)}">${uiIcon('alert')}<span>${a.text}</span>${uiIcon('chevronRight')}</button>`).join('')}</div>`:''}`:''}</div></div>`;
   $('homeSpend').onclick=()=>openTransactionForm('expense');$('homeTransfer').onclick=()=>openTransactionForm('transfer');$('homeReport').onclick=()=>{S.month=month;openReportSetup()};
-  bindOpen();bindCardOpen();bindMarketValues();bindForecast(data,kind);
+  bindOpen();bindCardOpen();bindCashOpen();bindMarketValues();bindForecast(data,kind);
 }
 
 /* ---------- Transactions ---------- */
@@ -225,8 +225,9 @@ function deskBudgets(){
 }
 
 /* ---------- Credit cards ---------- */
-// The existing card pages, with every card above them to choose from.
+// The existing card pages, with every card above them to choose from. The same for one cash account.
 function deskCardView(){
+  if(S.cardView.type==='cash'){deskCashAccount();return}
   if(S.cardView.type==='subscriptions')return;
   const one=S.cardView.type==='card'?key(S.cardView.id):'',items=cardStackItems(currentAnalysisMonth());
   qa('.card-tiles').forEach(e=>{const part=e.closest('.part');e.remove();if(part&&!part.children.length)part.remove()});arrangeParts();
@@ -234,6 +235,14 @@ function deskCardView(){
   qa('[data-card-tile]').forEach(b=>b.onclick=()=>{
     const view={type:'card',id:b.dataset.cardTile};if(!one){openCardView(view);return}
     if(view.id===one)return;S.cardView=view;keepScroll(renderApp);q(`[data-card-tile="${CSS.escape(view.id)}"]`)?.focus({preventScroll:true});
+  });
+}
+
+function deskCashAccount(){
+  const one=key(S.cardView.id);
+  $('page').insertAdjacentHTML('afterbegin',`<div class="tiles card-choice">${cashStackItems(S.month).map(x=>tileHtml(x,`data-cash-tile="${esc(x.id)}"`,x.id===one)).join('')}</div>`);
+  qa('[data-cash-tile]').forEach(b=>b.onclick=()=>{
+    const id=b.dataset.cashTile;if(id===one)return;S.cardView={type:'cash',id};keepScroll(renderApp);q(`[data-cash-tile="${CSS.escape(id)}"]`)?.focus({preventScroll:true});
   });
 }
 

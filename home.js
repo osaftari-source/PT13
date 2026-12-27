@@ -129,7 +129,7 @@ function bindStacks(){
     qa('.stack-card',stack).forEach(card=>card.onclick=()=>{
       const id=card.dataset.stackCard;
       if(id!==S.stacks[kind][0]){S.stacks[kind]=[id,...S.stacks[kind].filter(x=>x!==id)];placeStack(kind);return}
-      if(kind==='cash')openStep('cash',{month:currentAnalysisMonth()});else openCardView({type:'card',id});
+      if(kind==='cash')openCashAccount(id);else openCardView({type:'card',id});
     });
   });
 }
@@ -197,6 +197,24 @@ function renderCash(){
   const month=S.month,total=Object.values(monthlyLiquidBalances(month)).reduce((s,x)=>s+n(x.amount),0);
   $('page').innerHTML=`<div class="card"><div class="metric-label">Total cash · ${esc(monthLabel(month))}</div><div class="metric-value">${compact(total)}</div></div><h2 class="section-title">Accounts <span>Update a balance on any day</span></h2>${cashReconciliationHtml(month)}`;
   bindMonthNav();qa('[data-balance]').forEach(b=>b.onclick=()=>openBalance(b.dataset.balance));
+}
+// One cash account, opened from its card on Home: its balance, what changed it in the month, and its transactions.
+const CASH_ROWS=10;
+function openCashAccount(id){openStep('cash',{view:{type:'cash',id:key(id)},month:currentAnalysisMonth()})}
+function bindCashOpen(){qa('[data-cash-open]').forEach(b=>b.onclick=()=>openCashAccount(b.dataset.cashOpen))}
+function renderCashAccount(){
+  const month=S.month,id=key(S.cardView.id),r=cashMovement(month).find(x=>x.id===id);
+  // The account is no longer a cash account: show the page with all of them instead.
+  if(!r){S.cardView=null;renderNav();renderTopbar();renderPage();return}
+  const basis=dashboardCashBalanceBasis(id,month,monthlyLiquidBalances(month)[id]),repaid=reportCashRows(month).find(x=>x.id===id)?.reimbursementIn||0;
+  const list=transactions(month).filter(t=>flowForAccount(t,id)).sort((a,b)=>String(b.transaction_date).localeCompare(String(a.transaction_date))||String(b.created_timestamp).localeCompare(String(a.created_timestamp))),shown=S.cardView.all?list:list.slice(0,CASH_ROWS);
+  const before=r.opening===null?'':cardLine(`End of ${esc(monthLabel(addMonths(month,-1)))}`,money(r.opening));
+  const moves=r.into===null?`<p class="card-note">${r.opening===null?'Money in and out are not shown, because the balance at the end of the month before is not known.':'The recorded transactions alone do not explain this balance, for example after a shared bill or a balance check during the month.'}</p>`:`${cardLine('Money in',money(r.into),repaid?`With ${money(repaid)} paid back for shared bills, not in the list below`:'')}${cardLine('Money out',money(r.out))}`;
+  $('page').innerHTML=`<div class="card card-summary"><div class="metric-label">Balance · ${esc(monthLabel(month))}</div><div class="metric-value">${money(r.balance)}</div><p class="card-note">${esc(basis.charAt(0).toUpperCase()+basis.slice(1))}</p>${before}${moves}${r.gap?cardLine('Unaccounted',unaccountedText(r.gap).replace('Unaccounted ',''),shortfallCounts(id,month,r.gap)?'Counted as spending':'Difference between the checked balance and what is recorded'):''}<div class="inline-actions"><button type="button" class="btn btn-primary" data-balance="${esc(id)}">Update balance</button></div></div>
+  <h2 class="section-title">Transactions <span>${list.length} in ${esc(monthLabel(month))}</span></h2>
+  <div class="card txn-feed-card"><div class="txn-feed-list">${shown.map(txHtml).join('')||'<div class="empty">No transactions in this account this month.</div>'}</div>${shown.length<list.length?`<div class="inline-actions"><button type="button" class="small-btn card-tap" id="cashAll">Show all ${list.length}</button></div>`:''}</div>`;
+  if($('cashAll'))$('cashAll').onclick=()=>{S.cardView.all=true;keepScroll(renderPage)};
+  bindMonthNav();bindBalances();bindDashboardRecent();groupSections();
 }
 function budgetRow(r,month,split){
   const note=r.id==='credit_card'&&!bool(maps().categories[r.id]?.allow_transaction_entry)?'<small>Old card payments. Card purchases now count in their own budgets.</small>':'';

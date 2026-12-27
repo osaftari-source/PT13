@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs'
 import {world} from './home-world.mjs'
 const [,,width='390',scheme='light']=process.argv,w=await world(),p=await w.open(+width,{scheme}),reader=await w.browser.newPage()
 await p.addScriptTag({content:readFileSync('staging/node_modules/chart.js/dist/chart.umd.js','utf8')})
-const pages=['home','transactions','all','budgets','cash','investments','cards','card:cc_one','card:cc_three','owed','deploy','analysis','dashboard','monthly','portfolio','settings']
+const pages=['home','transactions','all','budgets','cash','cash:ops','cash:wallet','investments','cards','card:cc_one','card:cc_three','owed','deploy','analysis','dashboard','monthly','portfolio','settings']
 const forms=['openTransactionMenu()',"openTransactionForm('expense')","openTransactionForm('split_bill')","openTransactionForm('transfer')","openReallocationForm()","openReceivableChoice()","openBalance('ops')","openMarketReconciliation('luna','2027-05')","openCardEntry('expense',null,{account_id:'cc_one'})","openCardPayment('cc_one')","openBillCheck('cc_one')","openCardLimit()","openReportSetup();document.getElementById('focusedReport').click()","openChangePin()","openConnectionEdit()","openEditTransaction('t9')","openReimbursement('t9')"]
 const seen=only=>{
   const out={over:document.documentElement.scrollWidth-innerWidth,small:[],texts:[],bad:/NaN|undefined|Infinity/.test(document.getElementById('page').innerText)},modal=document.querySelector('.modal'),root=modal||document.getElementById('app')
@@ -46,7 +46,7 @@ const contrast=async(texts,full)=>{
 }
 let failed=0;const report=(name,r,low)=>{const issues={...(r.over>0?{over:r.over}:{}),...(r.small.length?{small:r.small}:{}),...(r.bad?{bad:true}:{}),...(low.length?{low}:{})};if(Object.keys(issues).length){failed++;console.log('FAIL',width,scheme,name,JSON.stringify(issues))}}
 for(const page of pages){
-  await p.evaluate(page=>{closeModal();document.getElementById('toastHost').innerHTML='';const [name,id]=page.split(':');navigateToPage(id?'cards':name);if(id)openCardView({type:'card',id});document.querySelectorAll('details').forEach(d=>d.open=true);window.scrollTo(0,0)},page)
+  await p.evaluate(page=>{closeModal();document.getElementById('toastHost').innerHTML='';const [name,id]=page.split(':');navigateToPage(id&&name==='card'?'cards':name);if(id)openStep(S.page,{view:{type:name,id}});document.querySelectorAll('details').forEach(d=>d.open=true);window.scrollTo(0,0)},page)
   await p.waitForTimeout(320);const r=await p.evaluate(seen);const low=await contrast(r.texts,true)
   // The menu floats over the page, so it is measured where it lies, at the top and at the end of the page.
   for(const end of [false,true]){await p.evaluate(end=>window.scrollTo(0,end?1e6:0),end);await p.waitForTimeout(60);low.push(...await contrast((await p.evaluate(seen,'dock')).texts,false))}
