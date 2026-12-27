@@ -41,6 +41,17 @@ for(const width of [360,390,1280]){
   await p.evaluate(()=>navigateToPage('home'));await p.click('.link-btn[data-open="cash"]');assert.equal(await at(p),'cash|||1');for(const id of Object.keys(names))assert.ok(await p.locator(`[data-balance="${id}"]`).count(),id);ok(`${width}: Details still opens all cash accounts`)
   await p.context().close()
 }
+// Without the month before, or with a shared bill that is not paid back, one sentence stands in for money in and out.
+const x=await w.open(1280),show=async(id,month)=>{await x.evaluate(()=>navigateToPage('home'));await x.waitForTimeout(100);await x.evaluate(([id,month])=>{openCashAccount(id);if(month){S.month=month;renderApp()}},[id,month]);return flat(x,'.card-summary')}
+assert.equal(await x.evaluate(()=>cashMovement('2026-12').find(r=>r.id==='bank').opening),null)
+for(const [id,month] of [['ops',''],['bank','2026-12']]){const t=await show(id,month);assert.match(t,/do not explain this balance/);assert.doesNotMatch(t,/Money in|End of|null|NaN/)}
+// Paid back: the amount is named, because it is not in the list. Unrecorded money is unaccounted, also for entries posted by earlier versions, which are not in the list.
+await x.evaluate(()=>{Object.assign(S.data.transactions.find(t=>t.transaction_id==='t9'),{reimbursement_status:'reimbursed',reimbursement_amount:200000,reimbursement_date:'2027-05-14',reimbursement_account_id:'wallet'})});assert.match(await show('wallet',''),/Money in With Rp 200,000 paid back for shared bills, not in the list below Rp 700,000/)
+await x.evaluate(()=>S.data.transactions.push({transaction_id:'old',transaction_date:'2027-05-06',reporting_month:'2027-05',transaction_type:'expense',category_id:'cash_unaccounted',account_id:'wallet',amount:5000,note:'Wallet reconciliation 2027-05'}));await show('wallet','');assert.equal(await x.locator('[data-edit="old"]').count(),0)
+ok('unexplained balance, shared bill paid back, and old posted differences')
+// The tiles follow the month shown. All rows stay open for a month change and close for another account.
+await show('ops','');await x.click('#cashAll');await x.click('#prevMonth');assert.equal(await x.locator('[data-cash-tile="ops"] b').innerText(),await x.evaluate(()=>compact(monthlyLiquidBalances('2027-04').ops.amount)));await x.click('#nextMonth');assert.equal(await x.locator('#cashAll').count(),0);await x.click('[data-cash-tile="bank"]');await x.click('[data-cash-tile="ops"]');assert.equal(await x.locator('#cashAll').count(),1)
+ok('tiles follow the month, and Show all belongs to one account');await x.context().close()
 const p=await w.open(390),sent=async run=>{const n=w.requests.length;await run();await p.waitForFunction(()=>!q('.modal')&&!S.syncing&&!S.busy);return w.requests.slice(n).filter(r=>!/^get/.test(r.action))}
 await p.evaluate(()=>openCashAccount('ops'));await p.click('#prevMonth');await p.click('[data-balance="ops"]');assert.equal(await p.inputValue('[name=reporting_month]'),'2027-04');await p.fill('[name=actual_balance]','6100000')
 const [save]=await sent(()=>p.click('#balanceForm .btn-primary'));assert.equal(save.action,'saveAccountBalance');assert.match(JSON.stringify(save),/"ops"/);assert.equal(await at(p),'cash|cash|ops|1');assert.match(await p.locator('.card-summary .metric-value').innerText(),/6,100,000/)
