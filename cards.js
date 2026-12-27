@@ -129,7 +129,7 @@ function touchesCardOpening(t){return key(t?.category_id)==='credit_card'&&!isCa
 const CARD_OPENING_WARNING='This card payment may have lowered an opening bill. If you change it, correct that card\'s opening bill too.';
 
 /* ---------- Pages ---------- */
-// S.cardView: {type:'cards'}, {type:'card',id} or {type:'subscriptions'}, shown over the page it was opened from.
+// S.cardView: {type:'cards'}, {type:'card',id}, {type:'subscriptions'} or {type:'cash',id} (one cash account, in home.js), shown over the page it was opened from.
 // Each step remembers the page, the card view and the scroll position; Back returns to the same place.
 function showPage(page,view=null){if(S.page!==page)S.txnPage=0;S.page=page;S.cardView=view||(page==='cards'?{type:'cards'}:null);if(page==='transactions')S.txnPage=0;renderApp();window.scrollTo({top:0,left:0,behavior:'instant'})}
 function openStep(page,{view=null,month=''}={}){S.cardStack=[...(S.cardStack||[]),{page:S.page,view:S.cardView||null,y:window.scrollY}];history.pushState({portosStep:true},'');if(month)S.month=month;showPage(page,view)}
@@ -144,7 +144,7 @@ function resetCardView(){const depth=(S.cardStack||[]).length;S.cardStack=[];S.c
 // A page chosen in the side menu has no step. On a narrow screen its Back goes to All, where it is listed.
 function goBack(){if((S.cardStack||[]).length)history.back();else navigateToPage('all')}
 window.addEventListener('popstate',closeStep);
-function cardViewTitle(){return !S.cardView?'':S.cardView.type==='card'?displayAcc(S.cardView.id):S.cardView.type==='subscriptions'?'Subscriptions':'Credit cards'}
+function cardViewTitle(){return !S.cardView?'':['card','cash'].includes(S.cardView.type)?displayAcc(S.cardView.id):S.cardView.type==='subscriptions'?'Subscriptions':'Credit cards'}
 
 const cardLine=(label,value,sub='',cls='')=>`<div class="row"><div class="row-label">${label}${sub?`<div class="row-sub">${sub}</div>`:''}</div><div class="row-val ${cls}">${value}</div></div>`;
 const cardEstimateText=value=>value<0?`${money(-value)} in your favour`:money(value);
@@ -221,6 +221,7 @@ function renderCard(){
   bindDashboardRecent();
 }
 function renderCardView(){
+  if(S.cardView.type==='cash'){renderCashAccount();return}
   if(!cardMenuAvailable()||(S.cardView.type==='card'&&!cardAccounts().includes(key(S.cardView.id)))){resetCardView();if(S.page==='cards')S.page='home';renderNav();renderTopbar();renderPage();return}
   if(S.cardView.type==='card')renderCard();else if(S.cardView.type==='subscriptions')renderSubscriptions();else renderCards();
   bindCardOpen();groupSections();

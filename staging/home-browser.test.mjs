@@ -1,4 +1,4 @@
-// Run from the PT13 root: NODE_PATH=$(npm root -g) node staging/home-browser.test.mjs [folder with v13.7.0, for the update test]
+// Run from the PT13 root: NODE_PATH=$(npm root -g) node staging/home-browser.test.mjs [folder with v13.8.0, for the update test]
 // Home, the menu, the detail pages and the card stacks in Chromium, against apps-script.gs on a simulated Google Sheet. Invented amounts.
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
@@ -93,7 +93,7 @@ await test('stacks: tap behind, buttons, swipe both ways, and the front card ope
   const nav=p.locator('[data-stack-nav="cards"] button');await nav.nth(1).click();assert.equal(await order(),next);await nav.nth(0).click();assert.equal(await order(),first)
   assert.equal(await p.locator('[data-stack-nav="cards"] i.on').count(),1);assert.match(await p.locator('[data-stack="cards"] .front').getAttribute('aria-label'),/Open details$/)
   const id=await front(p,'cards');await p.click('[data-stack="cards"] .front');assert.equal(await at(p),`home|${id}||1`);await p.goBack();assert.equal(await order(),first);assert.equal(await front(p,'cash'),'wallet')
-  await p.focus('[data-stack="cash"] .front');await p.keyboard.press('Enter');assert.equal(await at(p),'cash|||1');await p.goBack()
+  await p.focus('[data-stack="cash"] .front');await p.keyboard.press('Enter');assert.equal(await at(p),'cash|wallet||1');await p.goBack()
 })
 await test('on a touch screen a vertical drag over a stack scrolls the page and opens nothing',async()=>{
   const t=await w.open(390,{touch:true,isMobile:true}),c=await t.context().newCDPSession(t),state=()=>t.evaluate(()=>[scrollY,S.stacks.cash.join()])
@@ -151,9 +151,9 @@ await test('reduced transparency and reduced motion; no color-mix and no blur',a
   await e.context().close()
 })
 await test('one version everywhere, and every file it needs is kept for offline',async()=>{
-  const html=readFileSync('index.html','utf8'),worker=readFileSync('service-worker.js','utf8');assert.match(worker,/CACHE = 'portos-os-v13-8-0'/);for(const file of ['styles.css','look.css','desk.css','cards.js','home.js','desk.js','app.js','chart.umd.js']){assert.ok(html.includes(`${file}?v=13.8.0`),file);assert.ok(worker.includes(`./${file}?v=13.8.0`),file)}
+  const html=readFileSync('index.html','utf8'),worker=readFileSync('service-worker.js','utf8');assert.match(worker,/CACHE = 'portos-os-v13-9-0'/);for(const file of ['styles.css','look.css','desk.css','cards.js','home.js','desk.js','app.js','chart.umd.js']){assert.ok(html.includes(`${file}?v=13.9.0`),file);assert.ok(worker.includes(`./${file}?v=13.9.0`),file)}
   assert.doesNotMatch(html+worker,/https?:\/\//);assert.equal(createHash('sha256').update(readFileSync('chart.umd.js')).digest('hex'),'74401d738dd3e03ee5dfb3b6841210fe2c4ead8a960c4011ca4ba0b78a9fd8f3')
-  assert.equal([...(html+worker).matchAll(/\?v=([\d.]+)/g)].filter(m=>m[1]!=='13.8.0').length,0);assert.match(await p.evaluate(()=>APP_VERSION),/13\.8\.0/)
+  assert.equal([...(html+worker).matchAll(/\?v=([\d.]+)/g)].filter(m=>m[1]!=='13.9.0').length,0);assert.match(await p.evaluate(()=>APP_VERSION),/13\.9\.0/)
 })
 assert.deepEqual(w.problems,[]);await w.close()
 
@@ -161,7 +161,7 @@ const edge=async(name,change,run,width=390)=>test(name,async()=>{const tables=ho
 const only=t=>{t.length=1}
 await edge('no cards started',t=>{only(t.Card_Bills);only(t.Card_Base)},async d=>{assert.match(await d.evaluate(()=>$('page').innerText),/No card started yet/);assert.equal(await d.locator('[data-stack="cards"]').count(),0)})
 await edge('no snapshot, no transactions and no plan yet',t=>{only(t.Portfolio_Snapshots);only(t.Workbook);only(t.Monthly_Plan)},async d=>assert.match(await d.evaluate(()=>$('page').innerText),/Waiting for the first month-end snapshot/))
-await edge('one cash account: no buttons, no swipe',t=>{t.Config_Accounts=t.Config_Accounts.filter(r=>!['bank','wallet'].includes(r[0]))},async d=>{assert.equal(await d.locator('[data-stack-nav="cash"]').count(),0);await d.click('[data-stack="cash"] .front');assert.equal(await at(d),'cash|||1')})
+await edge('one cash account: no buttons, no swipe',t=>{t.Config_Accounts=t.Config_Accounts.filter(r=>!['bank','wallet'].includes(r[0]))},async d=>{assert.equal(await d.locator('[data-stack-nav="cash"]').count(),0);await d.click('[data-stack="cash"] .front');assert.equal(await at(d),'cash|ops||1')})
 await edge('six cash accounts and an unknown bank',t=>{for(let i=1;i<4;i++)t.Config_Accounts.push([`more${i}`,`Demo Extra ${i}`,i>2?'':'Demo Bank','cash',true,true,false,true,30+i])},async d=>{assert.equal(await d.locator('[data-stack="cash"] .stack-card').count(),6);assert.equal(await d.locator('[data-stack-card="more1"] .bank-name').innerText(),'Demo Bank');await d.locator('[data-stack-card="more3"]').click({position:{x:60,y:20}});assert.equal(await front(d,'cash'),'more3')})
 await test('an older script without the card menu: no card entries anywhere',async()=>{
   const e=await world(),d=await e.open(390,{change:'delete S.data.cardBills;delete S.data.cardBase'})
@@ -170,11 +170,11 @@ await test('an older script without the card menu: no card entries anywhere',asy
 await test('offline after one visit'+(old?', and the update from the version before':''),async()=>{
   const e=await world(),c=await e.browser.newContext({viewport:{width:390,height:850}});if(old)e.serve(old)
   const d=await c.newPage();await d.goto(e.origin+'/index.html');await d.waitForTimeout(2000);await d.waitForFunction(()=>document.readyState==='complete'&&!!navigator.serviceWorker.controller) // The first visit reloads itself once, as before.
-  if(old){assert.match(await d.evaluate(()=>APP_VERSION),/13\.7\.0/);e.serve('.')
+  if(old){assert.match(await d.evaluate(()=>APP_VERSION),/13\.8\.0/);e.serve('.')
     // The same steps as in Settings: Check for updates, then Update now. The page then reloads itself.
     await d.evaluate(()=>{checkForAppUpdate()});await d.waitForFunction(()=>S.updateAvailable&&!!portosWaitingWorker);await d.evaluate(()=>applyPortosUpdate()).catch(()=>{})
-    await d.waitForFunction(()=>typeof APP_VERSION==='string'&&APP_VERSION.includes('13.8.0'),null,{timeout:10000});await d.waitForTimeout(500)
+    await d.waitForFunction(()=>typeof APP_VERSION==='string'&&APP_VERSION.includes('13.9.0'),null,{timeout:10000});await d.waitForTimeout(500)
   }
-  assert.deepEqual(await d.evaluate(()=>caches.keys()),['portos-os-v13-8-0']);await c.setOffline(true);await d.reload();assert.match(await d.evaluate(()=>APP_VERSION),/13\.8\.0/);assert.equal(await d.evaluate(()=>window.Chart&&Chart.version),'4.4.1');assert.equal(await d.evaluate(async()=>typeof renderHome+(await fetch('icons/bank-bni.svg')).status),'function200');await e.close()
+  assert.deepEqual(await d.evaluate(()=>caches.keys()),['portos-os-v13-9-0']);await c.setOffline(true);await d.reload();assert.match(await d.evaluate(()=>APP_VERSION),/13\.9\.0/);assert.equal(await d.evaluate(()=>window.Chart&&Chart.version),'4.4.1');assert.equal(await d.evaluate(async()=>typeof renderHome+(await fetch('icons/bank-bni.svg')).status),'function200');await e.close()
 })
 console.log(`${count} browser tests passed`)

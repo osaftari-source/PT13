@@ -66,7 +66,7 @@ await part('forecast',async()=>{
     await p.evaluate(()=>{S.masked=false})
   })
   await test('keyboard focus is visible on the new controls, light and dark',async()=>{
-    const where={home:['.side-group','.side-pages .nav-btn','.desk-own','[data-forecast="cash"]','#deskChart','.tile[data-open="cash"]','.tile[data-card-open]','[data-market-value]'],transactions:['[data-pick]'],cash:['[data-edit]','[data-balance]'],cards:['[data-card-tile]'],portfolio:['[data-month]','#deskAllMonths','#deskChart'],deploy:['#deskChart'],owed:['[data-settle]','[data-reimburse]']}
+    const where={home:['.side-group','.side-pages .nav-btn','.desk-own','[data-forecast="cash"]','#deskChart','.tile[data-cash-open]','.tile[data-card-open]','[data-market-value]'],transactions:['[data-pick]'],cash:['[data-edit]','[data-balance]'],cards:['[data-card-tile]'],portfolio:['[data-month]','#deskAllMonths','#deskChart'],deploy:['#deskChart'],owed:['[data-settle]','[data-reimburse]']}
     for(const scheme of ['light','dark']){const d=await w.open(1280,{scheme});await chart(d)
       for(const [page,list] of Object.entries(where)){await go(d,page);for(const s of list){
         const share=await focusShare(d,s);assert.ok(share>.6,`${s} ${scheme} ${share.toFixed(2)}`)
