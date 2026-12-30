@@ -767,6 +767,6 @@ window.addEventListener('load',()=>{applyTheme();registerPortosServiceWorker();c
 const COSTS_AHEAD=3;
 function plannedCostsAhead(month){
   const out=[];
-  for(let i=0;i<=COSTS_AHEAD;i++){const m=addMonths(month,i);planRows(m,'sinking').filter(p=>key(p.plan_classification)==='draw'&&n(p.planned_amount)<0).forEach(p=>{const id=key(p.category_id),paid=transactions(m).filter(t=>key(t.category_id)===id).reduce((s,t)=>s+personalExpense(t),0),amount=Math.max(0,Math.abs(n(p.planned_amount))-Math.max(0,paid));if(amount)out.push({month:m,label:displayCat(id),amount})})}
+  for(let i=0;i<=COSTS_AHEAD;i++){const m=addMonths(month,i),planned={};planRows(m,'sinking').filter(p=>key(p.plan_classification)==='draw'&&n(p.planned_amount)<0).forEach(p=>{const id=key(p.category_id);planned[id]=(planned[id]||0)+Math.abs(n(p.planned_amount))});Object.keys(planned).forEach(id=>{const paid=transactions(m).filter(t=>key(t.category_id)===id).reduce((s,t)=>s+personalExpense(t),0),amount=Math.max(0,planned[id]-Math.max(0,paid));if(amount)out.push({month:m,label:displayCat(id),amount})})}
   return out;
 }

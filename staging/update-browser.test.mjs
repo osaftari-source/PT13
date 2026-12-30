@@ -66,6 +66,17 @@ await test('a correction of a saved month that fails on the way reaches the save
   await fail('saveValuation');await fill(p,{'cash:ops':8*M,'market_value:orbit':23*M});assert.equal((await save(w,p)).said,'1 of 2 saved. No connection.');await save(w,p);assert.deepEqual([row(w.sheet,'2027-05','ops'),row(w.sheet,'2027-05','orbit')],[[8*M],[23*M]]);await w.close()
 })
 
+await test('a finished month with every value already saved closes with Save alone',async()=>{
+  // Typed while the month was running.
+  let w=await world(),p=await w.open(390);await go(p,'update');await p.selectOption('#updateMonth','2027-05');await fill(p,ALL);await save(w,p);await p.clock.setFixedTime(new Date('2027-06-01T12:00:00'));await p.evaluate(()=>unlock());await go(p,'home');await p.click('.alert[data-open=update]')
+  assert.match(await text(p,'.update-head'),/Every value is in. Save to finish May 2027/);let r=await save(w,p);assert.deepEqual(r.sent.map(x=>x.action),['saveMonthSnapshot']);assert.equal(r.said,'May 2027 is complete and saved.');for(const [k,v] of Object.entries(ALL))assert.deepEqual(row(w.sheet,'2027-05',k.split(':')[1]),[v],k);await w.close()
+  // The last value was saved, saving the month failed, and the app was opened again.
+  w=await world({day:'2027-06-01'});p=await w.open(390);await go(p,'update');await fill(p,ALL);await p.evaluate(()=>{const real=post;post=(a,x)=>a==='saveMonthSnapshot'?Promise.reject(new Error('No connection.')):real(a,x)});r=await save(w,p);assert.equal(r.said,'6 of 6 saved. No connection.')
+  p=await w.open(390);await p.click('.alert[data-open=update]');r=await save(w,p);assert.deepEqual(r.sent.map(x=>x.action),['saveMonthSnapshot']);assert.equal(await p.evaluate(()=>!!snapshotStatus('2027-05')),true)
+  // The same for a correction: the value typed again reaches the saved month.
+  await p.evaluate(()=>{const real=post;post=(a,x)=>a==='saveMonthSnapshot'?Promise.reject(new Error('No connection.')):real(a,x)});await fill(p,{'market_value:orbit':22*M});await save(w,p);p=await w.open(390);await go(p,'update');await fill(p,{'market_value:orbit':''});await fill(p,{'market_value:orbit':22*M});await save(w,p);assert.deepEqual(row(w.sheet,'2027-05','orbit'),[22*M]);assert.equal((await save(w,p)).said,'Nothing new to save.');await w.close()
+})
+
 await test('hidden values: no amounts, and nothing can be typed',async()=>{
   const w=await world({day:'2027-06-01'}),p=await w.open(390);await go(p,'update');await fill(p,{'cash:ops':9*M});await p.evaluate(()=>{S.masked=true;renderApp()});assert.doesNotMatch(await text(p),/\d[.,]\d{3}|Rp [\d−-]/);assert.ok(await p.$$eval('.update-row input',l=>l.every(i=>i.disabled&&!i.value)));assert.ok(await p.isDisabled('#updateForm [type=submit]'))
   await go(p,'portfolio');assert.doesNotMatch(await text(p),/Rp [\d−-]/);await w.close()
@@ -98,6 +109,15 @@ await test('You can invest now: planned costs of this month and the next three a
   assert.deepEqual((await now('2027-04')).costs,[]);assert.deepEqual((await now('2027-05')).costs,[['2027-08','Demo Trip',1.5*M]]);assert.deepEqual((await now('2027-06')).costs.map(c=>c[0]),['2027-08','2027-09'])
   const before=await now('2027-08'),paid=await now('2027-08',1.5*M),part=await now('2027-08',.5*M),more=await now('2027-08',2*M)
   assert.equal(before.left,before.bank-10*M-1.9*M);assert.equal(paid.left,before.left);assert.equal(part.left,before.left);assert.equal(part.costs[0][2],1*M);assert.equal(more.left,before.left-.5*M);assert.equal(more.costs.length,1)
+  // Two rows for one category and month are one cost, so a payment counts once.
+  await p.evaluate(()=>S.data.monthlyPlan.push({reporting_month:'2027-08',section:'sinking',category_id:'trip',planned_amount:-5e5,plan_classification:'draw',active:true}));assert.deepEqual((await now('2027-08',.5*M)).costs[0],['2027-08','Demo Trip',1.5*M]);await p.evaluate(()=>S.data.monthlyPlan.pop())
   await go(p,'portfolio');const card=await text(p,'.portfolio-deploy');assert.match(card,/Demo Trip/);assert.match(card,/Aug 2027/);const plan=await p.evaluate(()=>['2027-07','2027-08'].map(m=>budgetFrameworkData(m).postInvestmentSurplusPlan));assert.equal(plan[0]-plan[1],1.5*M);await w.close()
+})
+await test('Where the money went on Monthly and the amount a day on Budgets',async()=>{
+  const w=await world()
+  for(const width of [390,1280]){const p=await w.open(width);await go(p,'monthly');const want=await p.evaluate(()=>['2027-05','2027-04'].map(m=>expenseComposition(m).total));assert.deepEqual(await p.evaluate(()=>['now','last'].map(k=>analysisRows('2027-05').reduce((s,r)=>s+r[k],0))),want);const page=await text(p);assert.match(page,/Where the money went/i);assert.match(page,/Demo Trip/);assert.ok(page.includes(await p.evaluate(()=>compact(expenseComposition('2027-05').total))))
+    // 15 May: 17 days are left, today included.
+    await go(p,'budgets');assert.ok((await text(p,'.daily-allowance')).startsWith('About '+await p.evaluate(()=>compact(leftToSpend('2027-05').left/17))+' a day'));await p.evaluate(()=>setMonth(-1));assert.equal(await p.locator('.daily-allowance').count(),0);await p.evaluate(()=>{setMonth(1);S.masked=true;renderApp()});assert.doesNotMatch(await text(p),/Rp [\d−-]/)}
+  await w.close()
 })
 console.log(count,'update browser tests passed')

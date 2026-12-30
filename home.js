@@ -317,7 +317,9 @@ function renderUpdate(){
 async function saveUpdate(form,month,rows){
   // Late: saved as a value, but not yet in the copy of a saved month, because something failed on the way. It is sent again.
   const draft=S.updateDraft,late=r=>draft.late.includes(r.field);rows.filter(late).forEach(r=>{if(!draft.values[r.field]?.trim())draft.values[r.field]=String(r.saved)});
-  const changed=rows.filter(r=>{const t=(draft.values[r.field]??'').trim();return t!==''&&(late(r)||Number(t)!==r.saved)});
+  // A value typed again also counts when the saved month has another one, for example after a reload.
+  const copyRows=snapshotStatus(month)?rawRowsAt(month):[],inMonth=r=>{const line=r.cash||r.snapshot?copyRows.find(x=>key(x.instrument_id)===r.id):null;return line?n(line.amount):null};
+  const changed=rows.filter(r=>{const t=(draft.values[r.field]??'').trim();return t!==''&&(late(r)||Number(t)!==r.saved||inMonth(r)!==null&&Number(t)!==inMonth(r))});
   const wrong=changed.find(r=>!Number.isFinite(Number(draft.values[r.field]))||!r.cash&&Number(draft.values[r.field])<0);if(wrong)return toast(`Check the amount of ${wrong.label}.`);
   if(!draft.date)return toast('Enter the date you checked the values.');
   const finish=()=>monthHasEnded(month)&&!snapshotStatus(month)&&readyToClose(month);if(!changed.length&&!finish())return toast('Nothing new to save.');
