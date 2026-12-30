@@ -24,18 +24,18 @@ test('1-3 a purchase and its payment count once, and cash falls only when paid',
   const o={bills:[open('2027-05-01',0)],balances:[{account_id:'bank',reporting_month:'2027-04',actual_balance:1000}],tx:[buy('2027-05-05',300),pay('2027-05-12',300)]}
   const all=app(o),bought=app({...o,tx:o.tx.slice(0,1)})
   assert.equal(bought(`monthlyLiquidBalances('2027-05').bank.amount`),1000);assert.equal(all(`monthlyLiquidBalances('2027-05').bank.amount`),700)
-  for(const w of [bought,all])for(const code of [`expenseComposition('2027-05').total`,`budgetFrameworkData('2027-05').consumption`,`reportExpenseData('2027-05').total`,`monthlyForecast('2027-05').actualExpense`,`cardSpending('2027-05').spent`])assert.equal(w(code),300,code)
+  for(const w of [bought,all])for(const code of [`expenseComposition('2027-05').total`,`budgetFrameworkData('2027-05').consumption`,`monthlyForecast('2027-05').actualExpense`,`cardSpending('2027-05').spent`])assert.equal(w(code),300,code)
   same(all(`unaccountedFor('2027-05')`),{});assert.equal(all(`cardState('cc_one').owed`),-300);assert.equal(all(`cardState('cc_one').estimate`),0)
 })
 test('4 a refund lowers its category, the extras and the next bill, not income',()=>{
   const w=app({bills:[open('2027-05-01',0)],tx:[buy('2027-05-05',300),buy('2027-05-05',50,{category_id:'fun'}),refund('2027-05-09',120)]})
   same(w(`expenseComposition('2027-05').items`),{food:180,fun:50});assert.equal(w(`cardSpending('2027-05').extras`),230);assert.equal(w(`cardState('cc_one').estimate`),230)
-  assert.equal(w(`actualCashIncome('2027-05')`),0);assert.equal(w(`budgetFrameworkData('2027-05').byCategory.food.actual`),180);assert.equal(w(`reportExpenseData('2027-05').total`),230)
+  assert.equal(w(`actualCashIncome('2027-05')`),0);assert.equal(w(`budgetFrameworkData('2027-05').byCategory.food.actual`),180)
 })
 test('4 a refund in a month without purchases leaves a negative category',()=>{
   const w=app({bills:[open('2027-05-01',0)],tx:[refund('2027-05-09',120)]})
   assert.equal(w(`expenseComposition('2027-05').total`),-120);assert.equal(w(`cardSpending('2027-05').spent`),-120)
-  same(w(`[S.data.settings.card_extras_limit=100,cardLimit('2027-05').used]`),[100,0]);assert(!/NaN|undefined|-\d+(\.\d+)?%/.test(w(`compositionBarsHtml(expenseComposition('2027-05'))`).replace(/share">[^<]*/g,'')))
+  same(w(`[S.data.settings.card_extras_limit=100,cardLimit('2027-05').used]`),[100,0])
 })
 test('5 a shared purchase: own share is spending, the full amount is on the card, repayment goes to the bank',()=>{
   const back={reimbursement_status:'reimbursed',reimbursement_date:'2027-05-20',reimbursement_account_id:'bank',reimbursement_amount:200}
@@ -124,7 +124,6 @@ test('9 month and bill boundaries',()=>{
 test('11 different starts work together, and the unpaid opening part is never spending',()=>{
   const o={bills:[open('2027-05-10',0),open('2027-05-03',600,{account_id:'cc_two',bill_id:'two'})],tx:[tx('expense','2027-05-04',400,{account_id:'bank',category_id:'credit_card'}),buy('2027-05-12',30),buy('2027-05-04',20,{account_id:'cc_two'}),pay('2027-06-02',600,'cc_two')]},w=app(o,'2027-06-05')
   assert.equal(w(`expenseComposition('2027-05').total`),450);assert.equal(w(`expenseComposition('2027-06').total`),0);assert.equal(w(`cardSpending('2027-05').spent`),50);assert.equal(w(`cardState('cc_two').owed`),0)
-  same(w(`[cardReport('2027-06').paid,cardReport('2027-06').paidOld]`),[600,600])
 })
 test('12 an old payment keeps its category while it is edited, and new entries cannot choose it',()=>{
   const old=tx('expense','2027-04-20',400,{account_id:'bank',category_id:'credit_card'}),w=app({bills:[open('2027-04-10',0)],tx:[old]})
@@ -133,11 +132,11 @@ test('12 an old payment keeps its category while it is edited, and new entries c
 })
 test('14 one amount for a card on every page',()=>{
   const w=app({bills:[open('2027-05-10',0),open('2027-05-10',0,{account_id:'cc_two',bill_id:'two'})],tx:[buy('2027-05-12',30),buy('2027-05-12',70,{account_id:'cc_two'})]})
-  assert.equal(w(`cardSpending('2027-05').spent`),w(`cardSpending('2027-05',['cc_one']).spent+cardSpending('2027-05',['cc_two']).spent`));assert.match(w(`cardsDashboardHtml('2027-05')`),/Rp 100</)
+  assert.equal(w(`cardSpending('2027-05').spent`),w(`cardSpending('2027-05',['cc_one']).spent+cardSpending('2027-05',['cc_two']).spent`))
 })
 test('15 with the current script there is no card menu',()=>{
-  const w=app({old:true,tx:[buy('2027-05-12',30,{account_id:'bank'})]});assert.equal(w(`cardMenuAvailable()`),false);assert.equal(w(`cardsDashboardHtml('2027-05')`),'')
-  assert.doesNotMatch(w(`fieldsFor('expense')+fieldsFor('transfer')+reallocationAssetOptions()`),/cc_one/);assert.equal(w(`cardReport('2027-05').paid`),0);assert.equal(w(`reportCardPaymentsHtml(monthlyReportData('2027-05'))`),'')
+  const w=app({old:true,tx:[buy('2027-05-12',30,{account_id:'bank'})]});assert.equal(w(`cardMenuAvailable()`),false)
+  assert.doesNotMatch(w(`fieldsFor('expense')+fieldsFor('transfer')+reallocationAssetOptions()`),/cc_one/)
 })
 test('account pickers show started cards only where they are allowed',()=>{
   const w=app({bills:[open('2027-05-10',0)]}),names=t=>w(`fieldsFor('${t}')`)
@@ -145,32 +144,8 @@ test('account pickers show started cards only where they are allowed',()=>{
   for(const t of ['income','investment'])assert.doesNotMatch(names(t),/cc_/)
   const [from,to]=names('transfer').split('To Account');assert.doesNotMatch(from,/cc_/);assert.match(to,/cc_one/);assert.doesNotMatch(w(`reallocationAssetOptions()`),/cc_/)
 })
-// Section 5: income 1,000, cash spending 300, card purchases 200, card payment 450 of which 400 for the opening bill.
-const report=(kind,extra=[],o={})=>{
-  const start=5000,cash=[tx('income','2027-05-02',1000,{account_id:'bank',category_id:'salary'}),tx('expense','2027-05-03',300,{account_id:'bank'}),buy('2027-05-12',200),pay('2027-05-20',450),...extra],end=start+1000-300-450+(o.cashExtra||0)
-  const close=(m,amount,status)=>({reporting_month:m,instrument_id:'bank',amount,status}),running=kind==='interim'
-  const w=app({plan:[{reporting_month:'2027-05',section:'expenses',category_id:'food',planned_amount:0,active:true}],bills:[open('2027-05-01',400)],tx:cash,snapshots:[close('2027-04',start,'confirmed_closed'),...(running?[]:[close('2027-05',end,kind==='final'?'confirmed_closed':'provisional_closed')])],balances:[{account_id:'bank',reporting_month:'2027-04',actual_balance:start},...(running?[]:[{account_id:'bank',reporting_month:'2027-05',actual_balance:end}])]},running?'2027-05-25':'2027-06-03')
-  return{w,d:w(`monthlyReportData('2027-05')`)}
-}
-test('17 ended month: both lines, and no variance',()=>{
-  for(const kind of ['provisional','final']){const {w,d}=report(kind);assert.equal(d.basis.type,kind);assert.equal(d.ending-d.opening,250);assert.equal(d.variance,0,kind);assert.equal(d.card.paid,450);assert.equal(d.card.paidOld,400)
-    const html=w(`reportGrowthHtml(monthlyReportData('2027-05'))`);assert.match(html,/Bought on credit cards/);assert.match(html,/Paid to credit cards/)
-    same(w(`reportCashRows('2027-05').filter(r=>r.id==='bank').map(r=>[r.expense,r.transferOut,r.variance])[0]`),[300,450,0])}
-})
-test('17 running month: no variance, the lines are left out of the calculation',()=>{
-  const {w,d}=report('interim');assert.equal(d.basis.type,'interim');assert.equal(d.ending-d.opening,500);assert.equal(d.variance,0)
-  assert.doesNotMatch(w(`reportGrowthHtml(monthlyReportData('2027-05'))`),/credit cards/);assert.match(w(`reportCashHtml(monthlyReportData('2027-05'))`),/Paid to credit cards/)
-})
-test('17 shared purchase: -200 until it is paid back, then +200',()=>{
-  assert.equal(report('final',[split('2027-05-15',300,100)]).d.variance,-200)
-  const back=split('2027-04-15',300,100,{reimbursement_status:'reimbursed',reimbursement_date:'2027-05-21',reimbursement_account_id:'bank',reimbursement_amount:200})
-  assert.equal(report('final',[back],{cashExtra:200}).d.variance,200)
-})
-test('17 the part for old bills stops at the opening amount, over several months',()=>{
-  const w=app({bills:[open('2027-05-10',400)],tx:[pay('2027-05-20',150),pay('2027-06-20',600),pay('2027-07-20',70)]},'2027-07-25');same(['05','06','07'].map(m=>w(`cardReport('2027-${m}')`)).map(r=>[r.paid,r.paidOld]),[[150,150],[600,250],[70,0]])
-})
 test('a card that is no longer used keeps its past months',()=>{
   const w=app({bills:[open('2027-05-10',0)],tx:[buy('2027-05-12',30)]});w(`S.data.config.accounts=S.data.config.accounts.map(a=>a.account_id==='cc_one'?{...a,active:false}:a)`)
-  assert.equal(w(`cardSpending('2027-05').spent`),30);assert.equal(w(`cardReport('2027-05').bought`),30);assert.doesNotMatch(w(`fieldsFor('expense')`),/cc_one/)
+  assert.equal(w(`cardSpending('2027-05').spent`),30);assert.doesNotMatch(w(`fieldsFor('expense')`),/cc_one/)
 })
 console.log(`${count} app tests passed`)

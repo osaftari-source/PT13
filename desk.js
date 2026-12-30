@@ -1,6 +1,6 @@
 'use strict';
 /* PortOS on wide screens (980 px and up): tables, side panels and a larger forecast instead of the phone pages.
-   Also the pages People who owe you, Available to deploy and Spending analysis, which exist at every width.
+   Also the page People who owe you and the spending comparison on Monthly, which exist at every width.
    Loaded after home.js and before app.js. Presentation only: every amount comes from the functions the other pages use. */
 
 /* ---------- Side menu ---------- */
@@ -25,7 +25,7 @@ function bindSideMenu(){
 }
 
 /* ---------- Shared pieces ---------- */
-function deskPages(){return{home:deskHome,transactions:deskTransactions,cash:deskCash,budgets:deskBudgets,investments:deskInvestments,portfolio:deskPortfolio,monthly:deskMonthly}}
+function deskPages(){return{home:deskHome,transactions:deskTransactions,budgets:deskBudgets,investments:deskInvestments,portfolio:deskPortfolio,monthly:deskMonthly}}
 function keepScroll(run){const y=window.scrollY;run();if(window.scrollY!==y)window.scrollTo({top:y,left:0,behavior:'instant'})}
 const signed=v=>S.masked||!Math.round(n(v))?compact(v):`${n(v)>0?'+':''}${compact(v)}`;
 const signTone=v=>S.masked||!Math.round(n(v))?'':n(v)>0?'pos':'neg';
@@ -54,8 +54,8 @@ function cashForecast(){
   return allMonths().map(month=>({month,value:month<=closed&&!rowsAt(month).length?null:portfolioRowsForSelectedMonth(month).filter(r=>cash.has(key(r.instrument_id))).reduce((s,r)=>s+n(r.amount),0)}));
 }
 /* Investing that Month value still counts as cash, for each month. The forecast total does not fall when money is invested,
-   so an amount that no holding takes up is put back into cash: a plan for a group of investments, gold instalments, or a
-   payment into an investment whose value is only typed in. It counts from the last closed month, paid or still planned. */
+   so an amount that no holding takes up is put back into cash: a plan for a group of investments, gold instalments.
+   It counts from the last closed month. */
 function investingInCash(months){
   const start=latestClosed(),series=forecastSeries().current.map(x=>x.month),holdings=Object.values(maps().instruments).filter(i=>bool(i.active)&&bool(i.include_in_total_portfolio));
   const typeOf=i=>key(i.valuation_method)==='manual_gold_gross_with_financing'?'gross_buyback_value':'market_value';
@@ -63,7 +63,7 @@ function investingInCash(months){
   return months.map(month=>{
     if(month<=start||isPastMonth(month))return 0;
     const takes=holdings.map(i=>key(i.valuation_method)==='transaction_balance'||!!activeValuation(i.instrument_id,month,typeOf(i))||key(i.valuation_method)==='manual_market_value_confirmable'&&!!activeValuationOnOrBefore(i.instrument_id,month,'market_value'));
-    return series.filter(m=>m<=month).reduce((sum,m)=>sum+Math.max(0,flows[m].amount-flows[m].into.reduce((s,v,i)=>s+(takes[i]?v:0),0)),0);
+    return series.filter(m=>m<=month).reduce((sum,m)=>sum+Math.max(0,flows[m].amount-flows[m].into.reduce((s,v,i)=>s+(takes[i]?v:key(holdings[i].valuation_method)==='manual_market_value'?recordedInto(m,holdings[i].instrument_id):0),0)),0);
   });
 }
 /* What changes in a month: the month before, plus income, minus spending, plus valuation return, is the month's forecast.
@@ -88,7 +88,7 @@ function forecastSideHtml(data,kind){
   const month=chosenMonth(data),now=currentAnalysisMonth(),values=forecastValues(data,kind),value=values[data.months.indexOf(month)],base=values[data.months.indexOf(now)],change=forecastChange(month),planned=data.planned[data.months.indexOf(month)];
   const known=value!==null&&value!==undefined,line=(label,amount)=>`<div><dt>${label}</dt><dd>${amount}</dd></div>`;
   const list=!change?'':`<p class="desk-sub desk-during">During ${esc(monthLabel(month))}</p><dl class="desk-list">${line('Income',signed(change.income))}${line('Spending',signed(-change.expense))}${kind==='cash'?line('To invest',signed(-change.invest)):line('Valuation return',signed(change.valuationReturn))}</dl>`;
-  return `<p class="metric-label">${kind==='cash'?'Cash':'Total'} at the end of ${esc(monthLabel(month))}</p><strong class="desk-value">${known?compact(value):'No value'}</strong><p class="desk-sub">${esc(monthValueBasisLabel(month))}</p>${known&&month!==now&&base!==null&&base!==undefined?`<p class="desk-sub">${signed(value-base)} from the end of ${esc(monthLabel(now))}</p>`:''}${kind==='cash'&&known&&planned>0?`<p class="desk-sub">Includes ${compact(planned)} for investing, paid or planned</p>`:''}${list}`;
+  return `<p class="metric-label">${kind==='cash'?'Cash':'Total'} at the end of ${esc(monthLabel(month))}</p><strong class="desk-value">${known?compact(value):'No value'}</strong><p class="desk-sub">${esc(monthValueBasisLabel(month))}</p>${known&&month!==now&&base!==null&&base!==undefined?`<p class="desk-sub">${signed(value-base)} from the end of ${esc(monthLabel(now))}</p>`:''}${kind==='cash'&&known&&planned>0?`<p class="desk-sub">Includes ${compact(planned)} you plan to invest by then</p>`:''}${list}`;
 }
 const forecastLabel=(data,kind)=>{const month=chosenMonth(data),value=forecastValues(data,kind)[data.months.indexOf(month)];return `${monthLabel(month)}, ${value===null||value===undefined?'no value':compact(value)}`};
 function forecastChartHtml(data,kind){
@@ -127,7 +127,7 @@ function bindForecast(data,kind=deskKind()){
     S.month=month;renderTopbar();keepScroll(renderPage);$('deskChart')?.focus({preventScroll:true});
   });
 }
-// All liquid cash together. Available to deploy looks at BNI Saving only, so the sentence says which one it means.
+// All liquid cash together. You can invest now looks at BNI Saving only, so the sentence says which one it means.
 function reserveSentence(data){
   if(S.masked)return '';
   const reserve=privateNumberSetting('emergency_reserve_target');if(reserve===null)return 'Set an emergency reserve target in the Settings sheet to compare it with your cash.';
@@ -152,14 +152,14 @@ function deskHome(){
   const cash=cashStackItems(month),alerts=dashboardAlertHtml(month),cards=cardAlerts(),started=cardMenuAvailable()&&startedCards().length,limit=started?cardLimit(month):null;
   const cardPart=!cardMenuAvailable()?'':!started?homeCardsHtml(month):`${homeTitle('Credit cards','cards',`Spent this month ${compact(cardSpending(month).spent)}`)}${limit?`<button type="button" class="card budget-card" data-card-open=""><span class="budget-head"><span>Extra purchases${levelTag(limit.used,limit.limit)}<small>All cards. ${compact(limit.used)} of ${compact(limit.limit)}</small></span><b class="${leftTone(limit.left)}">${leftText(limit.left)}</b>${uiIcon('chevronRight')}</span>${budgetBar(limit.used,limit.limit,month)}</button>`:`<div class="card list-card">${homeRow('data-card-open=""','Extra purchases','No limit set',compact(cardSpending(month).extras))}</div>`}<div class="tiles">${cardStackItems(month).map(x=>tileHtml(x,`data-card-open="${esc(x.id)}"`)).join('')}</div>`;
   const rows=[...b.budgets].sort((x,y)=>y.actual/y.plan-x.actual/x.plan||x.label.localeCompare(y.label));
-  $('page').innerHTML=`<section class="hero desk-hero"><div class="desk-hero-side"><button type="button" class="desk-own" data-open="dashboard" data-month-now><span class="metric-label">What I own</span><span class="hero-value">${compact(own.total)}</span><span class="home-growth">${growthText(growth)}</span></button><div id="deskSide" aria-live="polite">${forecastSideHtml(data,kind)}</div></div><div><div class="desk-chart-head">${forecastSwitch()}${pageLink('portfolio','Full forecast')}</div>${forecastChartHtml(data,kind)}${kind==='cash'?reserveNote(data):''}</div></section>
-  <div class="shortcuts desk-shortcuts"><button type="button" id="homeSpend">${uiIcon('expense')}Add spending</button><button type="button" id="homeTransfer">${uiIcon('transfer')}Transfer</button><button type="button" id="homeReport">${uiIcon('monthly')}Monthly report</button></div>
-  <div class="desk-columns"><div>${homeTitle('Cash accounts','cash',`Total ${compact(cash.reduce((s,x)=>s+x.amount,0))}`)}${cash.length?`<div class="tiles">${cash.map(x=>tileHtml(x,`data-cash-open="${esc(x.id)}"`)).join('')}</div>`:'<div class="card empty">No cash accounts.</div>'}
+  $('page').innerHTML=`<section class="hero desk-hero"><div class="desk-hero-side"><button type="button" class="desk-own" data-open="investments" data-month-now><span class="metric-label">What I own</span><span class="hero-value">${compact(own.total)}</span><span class="home-growth">${growthText(growth)}</span></button><div id="deskSide" aria-live="polite">${forecastSideHtml(data,kind)}</div></div><div><div class="desk-chart-head">${forecastSwitch()}${pageLink('portfolio','Full forecast')}</div>${forecastChartHtml(data,kind)}${kind==='cash'?reserveNote(data):''}</div></section>
+  <div class="shortcuts desk-shortcuts"><button type="button" id="homeSpend">${uiIcon('expense')}Add spending</button><button type="button" id="homeTransfer">${uiIcon('transfer')}Transfer</button></div>
+  <div class="desk-columns"><div>${deskTitle('Cash accounts',`Total ${compact(cash.reduce((s,x)=>s+x.amount,0))}`)}${cash.length?`<div class="tiles">${cash.map(x=>tileHtml(x,`data-cash-open="${esc(x.id)}"`)).join('')}</div>`:'<div class="card empty">No cash accounts.</div>'}
   ${cardPart}
-  ${homeTitle('Investments','investments','By institution')}${investmentTableHtml(month,own)}</div>
+  ${homeTitle('Investments')}${investmentTableHtml(month,own)}</div>
   <div>${homeTitle(split?'Free to spend':'Left to spend','budgets','All budgets')}${homeBudgetHtml(month)}${b.comparison&&rows.length?`<div class="card list-card desk-budgets">${rows.map(r=>`<div class="budget-row"><div class="budget-head"><span>${esc(r.label)}${levelTag(r.actual,r.plan)}</span><b class="${leftTone(r.left)}">${billTag(r,split)}</b></div>${budgetBar(r.actual,r.plan,month)}</div>`).join('')}</div>`:''}
   ${alerts||cards.length?`${homeTitle('Alerts')}${alerts}${cards.length?`<div class="dashboard-alerts">${cards.map(a=>`<button type="button" class="alert ${a.level} alert-open" data-card-open="${esc(a.id)}">${uiIcon('alert')}<span>${a.text}</span>${uiIcon('chevronRight')}</button>`).join('')}</div>`:''}`:''}</div></div>`;
-  $('homeSpend').onclick=()=>openTransactionForm('expense');$('homeTransfer').onclick=()=>openTransactionForm('transfer');$('homeReport').onclick=()=>{S.month=month;openReportSetup()};
+  $('homeSpend').onclick=()=>openTransactionForm('expense');$('homeTransfer').onclick=()=>openTransactionForm('transfer');
   bindOpen();bindCardOpen();bindCashOpen();bindMarketValues();bindForecast(data,kind);
 }
 
@@ -185,7 +185,6 @@ function deskTransactions(){
   });
 }
 
-/* ---------- Cash accounts ---------- */
 /* Money in and out are shown only when they explain the balance: opening + in − out = balance, or the difference is the
    Unaccounted amount. A split bill paid in full, or a month before that is not closed, gives other differences. */
 function cashMovement(month){
@@ -195,18 +194,6 @@ function cashMovement(month){
     const explained=continuous&&(Math.abs(rest)<=1||known&&Math.abs(rest-gaps[r.id])<=1);
     return{id:r.id,label:r.label,opening:continuous?r.opening:null,into:explained?into:null,out:explained?out:null,gap:known?gaps[r.id]:null,balance,confirmed:!!live[r.id]?.confirmed,anchor:live[r.id]?.anchor||''};
   });
-}
-function deskCash(){
-  const month=S.month,rows=cashMovement(month),total=rows.reduce((s,r)=>s+r.balance,0),dash='–',show=v=>v===null?dash:money(v),before=monthLabel(addMonths(month,-1));
-  const moves=rows.map(r=>{
-    const list=transactions(month).map(t=>[t,flowForAccount(t,r.id)]).filter(x=>x[1]).sort((a,b)=>String(b[0].transaction_date).localeCompare(String(a[0].transaction_date))||String(b[0].created_timestamp).localeCompare(String(a[0].created_timestamp))).slice(0,8);
-    return `<div class="card table-card">${list.length?deskTable(`Latest movements, ${esc(r.label)}`,[[esc(r.label)],['Amount','num']],list.map(([t,flow])=>({attrs:'data-row',cells:[`<button type="button" class="row-button" data-edit="${esc(t.transaction_id)}">${esc(transactionTitle(t))}</button><small>${esc(fullDate(t.transaction_date))}</small>`,`<span class="${flow>0&&!S.masked?'pos':''}">${S.masked?money(flow):`${flow>0?'+':''}${money(flow)}`}</span>`]}))):`<div class="empty">${esc(r.label)}: no movements this month.</div>`}</div>`;
-  }).join('');
-  $('page').innerHTML=`${deskTitle('Accounts','Update a balance on any day')}${rows.length?tableCard(deskTable('Cash accounts',[['Account'],[`End of ${esc(before)}`,'num'],['Money in','num'],['Money out','num'],['Unaccounted','num'],['Balance','num'],['<span class="sr-only">Update</span>','num']],rows.map(r=>({cells:[`<span class="bank">${bankLogoHtml(accountInstitution(r.id))}<span>${esc(r.label)}<small>${r.confirmed?'Confirmed for selected month':`Calculated from ${esc(monthLabel(r.anchor))}`}</small></span></span>`,show(r.opening),show(r.into),show(r.out),r.gap===null?dash:r.gap?`${unaccountedText(r.gap).replace('Unaccounted ','')}${shortfallCounts(r.id,month,r.gap)?'<small>Counted as spending</small>':''}`:'None',`<b>${money(r.balance)}</b>`,`<button type="button" class="small-btn" data-balance="${esc(r.id)}" aria-label="Update balance, ${esc(r.label)}">Update<span class="long"> balance</span></button>`]})),{cls:'cash-table',foot:['Total cash','','','','',money(total),'']})):'<div class="card empty">No cash accounts.</div>'}
-  ${rows.some(r=>r.into===null)?'<p class="desk-note">A dash means that the recorded movements alone do not explain the balance, for example after a shared bill or a balance check during the month.</p>':''}
-  ${reportCashRows(month).some(r=>r.reimbursementIn)?'<p class="desk-note">Money that came back for a shared bill is in Money in, but not in the movements below.</p>':''}
-  ${rows.length?`${deskTitle('Latest movements','Choose one to change it')}<div class="desk-three">${moves}</div>`:''}`;
-  bindMonthNav();bindBalances();bindRows();qa('[data-edit]').forEach(b=>b.onclick=()=>openEditTransaction(b.dataset.edit));
 }
 
 /* ---------- Budgets ---------- */
@@ -248,11 +235,12 @@ function deskCashAccount(){
 
 /* ---------- Investments ---------- */
 function deskInvestments(){
-  const month=currentAnalysisMonth(),data=dashboardInstitutionSummaryData(month),groups=data.groups.filter(g=>Math.abs(n(g.subtotal))>0.000001||g.holdings.length>0),grand=groups.reduce((s,g)=>s+Math.max(0,n(g.subtotal)),0),share=g=>grand?Math.max(0,n(g.subtotal))/grand*100:0;
+  const month=currentAnalysisMonth(),data=dashboardInstitutionSummaryData(month),groups=data.groups.filter(g=>Math.abs(n(g.subtotal))>0.000001||g.holdings.length>0),grand=groups.reduce((s,g)=>s+Math.max(0,n(g.subtotal)),0),share=g=>grand?Math.max(0,n(g.subtotal))/grand*100:0,year=investmentYear(month,data);
   $('page').innerHTML=`<div class="desk-columns"><div>${deskTitle('Each investment',data.closed?'At market value where available':'Waiting for the first month-end snapshot')}${investmentTableHtml(month,data)}</div>
   <div>${deskTitle('By institution','Everything you own, with cash')}${tableCard(deskTable('By institution',[['Institution'],['Share'],['<span class="sr-only">Percent</span>','num'],['Value','num']],groups.map(g=>({cells:[esc(g.name),shareBar(share(g)),shareText(share(g)),`<b>${compact(g.subtotal)}</b>`]})),{cls:'share-table',foot:['Total','','',compact(data.total)]}))}
   ${tableCard(deskTable('Principal and unrealised',[['Part'],['Value','num']],[{cells:['Principal<small>What you put in, and cash</small>',compact(data.principalTotal)]},{cells:['Unrealised<small>Value now, minus principal</small>',`<span class="${signTone(data.unrealised)}">${signed(data.unrealised)}</span>`]}],{cls:'plain-table'}))}
-  <div class="card list-card">${homeRow('data-open="portfolio" data-month-now','Total and cash','Forecast, month-end values and closing')}</div></div></div>`;
+  ${deskTitle('This year')}${tableCard(deskTable('This year',[['Figure'],['Amount','num']],[{cells:['Growth<small>Since the end of last year, from recorded values</small>',`<span class="${signTone(year.growth)}">${signed(year.growth)}${S.masked?'':`<small>${pct(year.share)}</small>`}</span>`]},{cells:['Investment earnings<small>Coupons and confirmed gains</small>',`<span class="${signTone(year.earned)}">${signed(year.earned)}</span>`]}],{cls:'plain-table year-table'}))}
+  <div class="card list-card">${homeRow('data-open="portfolio" data-month-now','Total and cash','Forecast and what you own at the end of a month')}</div></div></div>`;
   bindMarketValues();bindOpen();
 }
 
@@ -273,68 +261,51 @@ function renderOwed(){
 function deskPortfolio(){
   renderPortfolio();destroyCharts();
   const page=$('page'),take=s=>{const e=q(s,page);e?.remove();return e},data=forecastData(),kind=deskKind(),now=currentAnalysisMonth();
-  const [scenario,basis,figures,toolbar,groups,snapshot]=['.plan-scenario-block','.basis-card','.mobile-kpi-grid','.portfolio-summary-toolbar','.portfolio-group-list','.portfolio-readiness-card'].map(take);
+  const [scenario,deploy,basis,figures,own]=['.plan-scenario-block','.portfolio-deploy','.basis-card','.mobile-kpi-grid','.portfolio-own'].map(take);
   const months=data.months.map((month,i)=>({month,total:data.updated[i],cash:data.cash[i],planned:data.planned[i]})),ahead=months.filter(x=>x.month>=now),shown=S.deskAllMonths?months:ahead.slice(0,12),reserve=privateNumberSetting('emergency_reserve_target');
   if(!shown.some(x=>x.month===S.month)){const chosen=months.find(x=>x.month===S.month);if(chosen)shown[chosen.month<now?'unshift':'push'](chosen)}
   const value=v=>v===null?'–':compact(v),table=deskTable('Month by month',[['End of'],['Total','num'],['Cash','num']],shown.map(x=>({attrs:'data-row',cells:[`<button type="button" class="row-button" data-month="${esc(x.month)}" aria-pressed="${x.month===S.month}">${esc(monthLabel(x.month))}</button>`,`<b>${value(x.total)}</b>`,`<span class="${!S.masked&&reserve!==null&&x.cash!==null&&x.cash-x.planned<reserve?'warn-text':''}">${value(x.cash)}</span>`]})));
   page.innerHTML=`<section class="hero desk-hero"><div class="desk-hero-side" id="deskSide" aria-live="polite">${forecastSideHtml(data,kind)}</div><div><div class="desk-chart-head">${forecastSwitch()}<span class="desk-sub">Choose a month in the chart or in the table</span></div>${forecastChartHtml(data,kind)}${kind==='cash'?reserveNote(data):''}</div></section>
   <div class="desk-columns"><div data-slot="main"></div><div data-slot="side"><h2 class="section-title">Month by month</h2><div class="card table-card">${table}</div>${shown.length<months.length||S.deskAllMonths?`<button type="button" class="link-btn desk-more" id="deskAllMonths">${S.deskAllMonths?'Show the next 12 months':'Show all months'}</button>`:''}</div></div>`;
   const title=text=>{const h=document.createElement('h2');h.className='section-title';h.textContent=text;return h};
-  q('[data-slot="main"]').append(title(monthLabel(S.month)),figures,basis,toolbar,groups);
-  q('[data-slot="side"]').append(title('Income to include'),scenario,title('Month-end snapshot'),snapshot);
+  q('[data-slot="main"]').append(title(monthLabel(S.month)),figures,basis,own);
+  q('[data-slot="side"]').prepend(deploy);q('[data-slot="side"]').append(title('Income to include'),scenario);
   const choose=month=>{S.month=month;renderTopbar();keepScroll(renderPage);q(`[data-month="${CSS.escape(month)}"]`)?.focus({preventScroll:true})};
   qa('[data-month]').forEach(b=>b.onclick=()=>choose(b.dataset.month));bindRows();
   if($('deskAllMonths'))$('deskAllMonths').onclick=()=>{S.deskAllMonths=!S.deskAllMonths;keepScroll(renderPage)};
-  bindMonthNav();bindForecast(data,kind);
-}
-
-/* ---------- Available to deploy ---------- */
-function renderDeploy(){
-  const month=currentAnalysisMonth(),data=forecastData();
-  $('page').innerHTML=`<div class="desk-columns deploy"><div>${deskTitle('You can invest now','BNI Saving only')}${availableToDeployHtml(month)}</div><div>${deskTitle('Cash forecast','All your cash accounts together')}<div class="card"><div id="deskSide" class="desk-side-row" aria-live="polite">${forecastSideHtml(data,'cash')}</div>${forecastChartHtml(data,'cash')}${reserveNote(data)}</div></div></div>`;
-  bindForecast(data,'cash');
+  bindMonthNav();bindForecast(data,kind);bindMonthValues();
 }
 
 /* ---------- Monthly figures ---------- */
 function deskMonthly(){
-  const month=S.month,f=monthlyForecast(month),budget=budgetFrameworkData(month),exp=expenseComposition(month),status=selectedMonthStatus(month),over=status==='past',future=reportMonthIsFuture(month);
+  const month=S.month,f=monthlyForecast(month),budget=budgetFrameworkData(month),tx=transactions(month),over=selectedMonthStatus(month)==='past';
   const line=(label,actual,forecast,net)=>{const show=v=>net?`<span class="${signTone(v)}">${signed(v)}</span>`:compact(v);return{group:net,cells:[label,show(actual),...(over?[]:[show(forecast-actual)]),`<b>${show(forecast)}</b>`]}};
-  const columns=over?[['Amount'],['Actual','num'],['Forecast','num']]:[['Amount'],['So far','num'],['Still expected','num'],['Expected at month end','num']],used=budget.thp>0?budget.cashOutflow/budget.thp*100:null;
+  const columns=over?[['Amount'],['Actual','num'],['Forecast','num']]:[['Amount'],['So far','num'],['Still expected','num'],['Expected at month end','num']];
   $('page').innerHTML=`<div class="desk-columns"><div><section id="mfc-figures">${deskTitle(esc(monthLabel(month)),over?'Completed month':'Actual activity plus the remaining plan')}${tableCard(deskTable('Monthly figures',columns,[line('Income',f.actualIncome,f.income),line('Expenses',f.actualExpense,f.expense),line('Invested',f.actualInvest,f.invest),line('Net cash flow',f.actualNet,f.net,true)]))}</section>
-  ${deskTitle('Budget framework')}<div class="budget-framework-card">${budgetKpiHtml(budget)}</div>
-  <div class="card list-card desk-links">${homeRow('data-open="cash"','Cash accounts','Balances and reconciliation')}${homeRow('data-open="transactions"','Transactions','Search, edit and delete')}${homeRow('data-open="analysis"','Spending analysis','Where the money went')}</div></div>
-  <div>${mfcOverview(month,status,f,budget,spendingRateData(exp,month))}
-  ${deskTitle('Take-home pay used','Cash outflow')}<div class="card"><div class="budget-head"><span>${compact(budget.cashOutflow)} of ${compact(budget.thp)}</span>${used===null||S.masked?'':`<b>${used.toFixed(1)}%</b>`}</div>${used===null?'':budgetBar(budget.cashOutflow,budget.thp,month)}</div>
-  ${deskTitle('Envelopes')}${envelopeWatchHtml(budget)}
-  <button type="button" class="btn btn-ghost desk-report" id="generateReport" ${future?'disabled aria-disabled="true"':''}>Monthly report</button>${future?'<p class="desk-note">Monthly reports are available only for the current month and completed months.</p>':''}</div></div>`;
-  tidyBudgetLabels();bindMonthNav();bindOpen();$('generateReport').onclick=openReportSetup;qa('[data-mfc-target]').forEach(b=>b.onclick=()=>{const here=$(b.dataset.mfcTarget);if(here)here.scrollIntoView({block:'start'});else openStep('analysis')});
+  ${spendingComparisonHtml(month)}</div>
+  <div>${deskTitle('Budget framework')}<div class="budget-framework-card">${budgetKpiHtml(budget)}</div>
+  ${deskTitle('Income')}<div class="card">${breakdown(tx.filter(t=>key(t.transaction_type)==='income'),'category_id')}</div>${deskTitle('Investments, transfers and reallocation')}<div class="card">${investmentTransferHtml(tx)}</div></div></div>`;
+  tidyBudgetLabels();bindMonthNav();bindOpen();
 }
 
-/* ---------- Spending analysis ---------- */
+/* ---------- Where the money went ---------- */
 function analysisRows(month){
   const now=expenseComposition(month).items,last=expenseComposition(addMonths(month,-1)).items;
   return [...new Set([...Object.keys(now),...Object.keys(last)])].map(id=>({id,now:now[id]||0,last:last[id]||0})).filter(r=>r.now||r.last).sort((a,b)=>b.now-a.now||b.last-a.last);
 }
-function renderAnalysis(){
-  const month=S.month,exp=expenseComposition(month),rate=spendingRateData(exp,month);
-  if(monthlyDetailsState.month!==month){monthlyDetailsState.month=month;monthlyDetailsState.open.clear()}
-  if(!wideScreen.matches){
-    $('page').innerHTML=`<section class="mfc-analysis">${analysisSectionsHtml(month,exp,rate)}</section>`;bindMonthNav();mfcBindMonthly($('page'),exp,null);return;
-  }
-  const before=monthLabel(addMonths(month,-1)),rows=analysisRows(month),peak=Math.max(1,...rows.flatMap(r=>[r.now,r.last])),sum=pick=>rows.reduce((s,r)=>s+r[pick],0),tx=transactions(month),sinking=sinkingSummaryLineHtml(month),kinds=spendKindData(month);
+// Each category against the month before: a table on wide screens, a list on the phone.
+function spendingComparisonHtml(month){
+  const name=monthLabel(month),before=monthLabel(addMonths(month,-1)),rows=analysisRows(month),peak=Math.max(1,...rows.flatMap(r=>[r.now,r.last])),sum=pick=>rows.reduce((s,r)=>s+r[pick],0),title=deskTitle('Where the money went',isCurrentMonth(month)?`${esc(name)} so far, against all of ${esc(before)}`:`${esc(name)} against ${esc(before)}`);
+  if(!rows.length)return `${title}<div class="card empty">No spending recorded in these two months.</div>`;
   // A category with more refunds than spending has no bar. Its amount says so.
-  const bars=r=>S.masked?'':`<span class="pair" aria-hidden="true"><i style="width:${(Math.max(0,r.now)/peak*100).toFixed(1)}%"></i><i class="before" style="width:${(Math.max(0,r.last)/peak*100).toFixed(1)}%"></i></span>`;
-  const table=rows.length?tableCard(deskTable('Spending by category',[['Category'],[`<span class="pair-key"><i></i>${esc(monthLabel(month))}<i class="before"></i>${esc(before)}</span>`],[esc(monthLabel(month)),'num'],[esc(before),'num'],['Difference','num']],rows.map(r=>({cells:[`${esc(categoryShortName(r.id))}<small>${esc(costCentreLabel(costCentreIdForCategory(r.id)))}</small>`,bars(r),`<b>${compact(r.now)}</b>`,compact(r.last),signed(r.now-r.last)]})),{cls:'analysis-table',foot:['Total','',compact(sum('now')),compact(sum('last')),signed(sum('now')-sum('last'))]})):'<div class="card empty">No spending recorded in these two months.</div>';
-  $('page').innerHTML=`<div class="desk-columns"><div>${deskTitle('Where the money went',isCurrentMonth(month)?`${esc(monthLabel(month))} so far, against all of ${esc(before)}`:`${esc(monthLabel(month))} against ${esc(before)}`)}${table}
-  <section class="mfc-analysis">${mfcSection('mfc-expense','Expense breakdown, with plans',`<div class="card expense-breakdown-card">${expenseBreakdownHtml(exp)}</div>`)}${month>='2026-12'?mfcSection('mfc-spending','Daily and weekly spending rate',spendingRateHtml(exp,rate),true):''}</section></div>
-  <div>${deskTitle('By cost centre')}${compositionBarsHtml(exp)}${deskTitle('By kind of spending')}${spendKindPanelHtml(month)}${Math.abs(kinds.total-exp.total)>1?'<p class="desk-note">These kinds may not add up to the total: they also cover other money spent, and leave out kinds with only refunds.</p>':''}
-  ${deskTitle('Income')}<div class="card">${breakdown(tx.filter(t=>key(t.transaction_type)==='income'),'category_id')}</div>${deskTitle('Investments, transfers and reallocation')}<div class="card">${investmentTransferHtml(tx)}</div>${sinking?`${deskTitle('Sinking funds')}${sinking}`:''}</div></div>`;
-  bindMonthNav();mfcBindMonthly($('page'),exp,null);
+  const width=v=>(Math.max(0,v)/peak*100).toFixed(1),bars=r=>S.masked?'':`<span class="pair" aria-hidden="true"><i style="width:${width(r.now)}%"></i><i class="before" style="width:${width(r.last)}%"></i></span>`,pairKey=`<span class="pair-key"><i></i>${esc(name)}<i class="before"></i>${esc(before)}</span>`,centre=r=>esc(costCentreLabel(costCentreIdForCategory(r.id)));
+  if(!wideScreen.matches)return `${title}<div class="card list-card spending-list"><div class="list-head"><span>Total<small>${compact(sum('last'))} in ${esc(before)}</small></span><strong>${compact(sum('now'))}</strong></div>${S.masked?'':`<div class="budget-row">${pairKey}</div>`}${rows.map(r=>`<div class="budget-row"><div class="budget-head"><span>${esc(categoryShortName(r.id))}</span><b>${compact(r.now)}</b></div>${bars(r)}<small>${centre(r)}. ${compact(r.last)} in ${esc(before)}, ${signed(r.now-r.last)}</small></div>`).join('')}</div>`;
+  return title+tableCard(deskTable('Spending by category',[['Category'],[pairKey],[esc(name),'num'],[esc(before),'num'],['Difference','num']],rows.map(r=>({cells:[`${esc(categoryShortName(r.id))}<small>${centre(r)}</small>`,bars(r),`<b>${compact(r.now)}</b>`,compact(r.last),signed(r.now-r.last)]})),{cls:'analysis-table',foot:['Total','',compact(sum('now')),compact(sum('last')),signed(sum('now')-sum('last'))]}));
 }
 
 /* ---------- From one layout to the other ---------- */
 // A page with a layout of its own for wide screens is drawn again for the new width; the others only change by style. Its month, steps, filters, scroll position and any open form stay.
 wideScreen.addEventListener?.('change',()=>{
-  if(!S.data||!$('app')||$('app').classList.contains('hidden')||S.report||!(S.cardView||deskPages()[S.page]||S.page==='analysis'))return;
+  if(!S.data||!$('app')||$('app').classList.contains('hidden')||!(S.cardView||deskPages()[S.page]))return;
   const typed=$('txnSearch')?.value;keepScroll(renderApp);if(typed!==undefined&&$('txnSearch'))$('txnSearch').value=typed;
 });

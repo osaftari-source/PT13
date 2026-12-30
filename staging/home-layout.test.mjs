@@ -5,8 +5,8 @@ import {readFileSync} from 'node:fs'
 import {world} from './home-world.mjs'
 const [,,width='390',scheme='light']=process.argv,w=await world(),p=await w.open(+width,{scheme}),reader=await w.browser.newPage()
 await p.addScriptTag({content:readFileSync('staging/node_modules/chart.js/dist/chart.umd.js','utf8')})
-const pages=['home','transactions','all','budgets','cash','cash:ops','cash:wallet','investments','cards','card:cc_one','card:cc_three','owed','deploy','analysis','dashboard','monthly','portfolio','settings']
-const forms=['openTransactionMenu()',"openTransactionForm('expense')","openTransactionForm('split_bill')","openTransactionForm('transfer')","openReallocationForm()","openReceivableChoice()","openBalance('ops')","openMarketReconciliation('luna','2027-05')","openCardEntry('expense',null,{account_id:'cc_one'})","openCardPayment('cc_one')","openBillCheck('cc_one')","openCardLimit()","openReportSetup();document.getElementById('focusedReport').click()","openChangePin()","openConnectionEdit()","openEditTransaction('t9')","openReimbursement('t9')"]
+const pages=['home','transactions','all','budgets','update','cash:ops','cash:wallet','investments','cards','card:cc_one','card:cc_three','owed','monthly','portfolio','settings']
+const forms=['openTransactionMenu()',"openTransactionForm('expense')","openTransactionForm('split_bill')","openTransactionForm('transfer')","openReallocationForm()","openReceivableChoice()","openBalance('ops')","openMarketReconciliation('luna','2027-05')","openCardEntry('expense',null,{account_id:'cc_one'})","openCardPayment('cc_one')","openBillCheck('cc_one')","openCardLimit()","openChangePin()","openConnectionEdit()","openEditTransaction('t9')","openReimbursement('t9')"]
 const seen=only=>{
   const out={over:document.documentElement.scrollWidth-innerWidth,small:[],texts:[],bad:/NaN|undefined|Infinity/.test(document.getElementById('page').innerText)},modal=document.querySelector('.modal'),root=modal||document.getElementById('app')
   if(modal)out.over=Math.max(out.over,modal.scrollWidth-modal.clientWidth)

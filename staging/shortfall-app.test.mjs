@@ -9,7 +9,7 @@ let id=0;const spend=(transaction_date,amount,more={})=>({transaction_id:'t'+ ++
 const posted=(date,amount,month)=>spend(date,amount,{category_id:'cash_unaccounted',note:'Wallet reconciliation '+month})
 const app=(rows,balances,day='2027-02-15')=>appContext({config:{accounts,categories:[cat('food'),cat('fuel'),cat('cash_unaccounted',false)],instruments:[]},settings:{},monthlyPlan:[{reporting_month:'2026-12',section:'expenses',category_id:'food',planned_amount:1000,active:true}],transactions:rows,accountBalances:balances,assetValuations:[],receivables:[],portfolioSnapshots:[]},{today:day})
 // Every place that adds up spending has to give the same total.
-const total=(w,month)=>{const all=w(`[budgetFrameworkData('${month}').consumption,budgetFrameworkData('${month}').cashOutflow,expenseComposition('${month}').total,reportExpenseData('${month}').total,transactions('${month}').reduce((s,t)=>s+personalExpense(t),0)]`);assert.equal(new Set(all).size,1,`${month}: ${all}`);return all[0]}
+const total=(w,month)=>{const all=w(`[budgetFrameworkData('${month}').consumption,budgetFrameworkData('${month}').cashOutflow,expenseComposition('${month}').total,transactions('${month}').reduce((s,t)=>s+personalExpense(t),0)]`);assert.equal(new Set(all).size,1,`${month}: ${all}`);return all[0]}
 const balance=(w,month)=>w(`monthlyLiquidBalances('${month}').wallet.amount`)
 let count=0;const test=(name,run)=>{run();count++;console.log('ok',name)}
 const nov=check('2026-11',1000,'2026-12-01'),dec=x=>check('2026-12',x,'2027-01-01'),shop=spend('2026-12-05',100)
@@ -40,7 +40,7 @@ test('December checked on 1 December has one allowed day; a check dated before i
 })
 test('December checked again on 1 January: only the new part is added',()=>{const w=app([...top,...old(),{...top[0],transaction_id:'m2',amount:500,transaction_date:'2026-12-23'},spend('2026-12-23',120)],[checks[0],check('2026-12',300,'2027-01-01')]);assert.deepEqual([total(w,'2026-12'),w("cashShortfall('2026-12')")],[1900,80])})
 test('everything the app adds up is the same as with a posted shortfall',()=>{
-  const all=w=>w(`JSON.stringify([monthlyForecast('2026-12'),budgetFrameworkData('2026-12'),leftToSpend('2026-12'),reportCashRows('2026-12'),spendKindData('2026-12').rows,monthlyLiquidBalances('2027-02'),unaccountedFor('2026-12')])`)
+  const all=w=>w(`JSON.stringify([monthlyForecast('2026-12'),budgetFrameworkData('2026-12'),leftToSpend('2026-12'),reportCashRows('2026-12'),monthlyLiquidBalances('2027-02'),unaccountedFor('2026-12')])`)
   assert.equal(all(app([shop],[nov,dec(700)])),all(app([shop,posted('2026-12-31',200,'Dec 2026')],[nov,dec(700)])))
 })
 test('the shortfall is never in the saved transactions',()=>assert.equal(app([shop],[nov,dec(700)])("transactions('2026-12').length-S.data.transactions.length"),1))

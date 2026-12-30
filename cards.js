@@ -113,17 +113,6 @@ function cardLimit(month){
   const ratio=used/limit*100;return{limit,used,left:limit-used,ratio,level:ratio>100?'over':ratio>=85?'near':'ok'};
 }
 // Money paid to cards, and the part of it that went to bills from before the start (those are never spending).
-function cardReport(month){
-  const report={available:allCards().some(cardOpening),bought:0,paid:0,paidOld:0};
-  allCards().filter(cardOpening).forEach(id=>{
-    const opening=cardOpening(id),owed=Math.max(0,n(opening.total_amount)),since=cardPayments(id).filter(t=>cardDay(t.transaction_date)>opening.bill_date);
-    const upTo=test=>Math.min(owed,cardSum(since.filter(test),t=>n(t.amount)));
-    report.bought+=cardSum(cardCharges(id).filter(t=>t.reporting_month===month),cardAmount);
-    report.paid+=cardSum(cardPayments(id).filter(t=>t.reporting_month===month),t=>n(t.amount));
-    report.paidOld+=upTo(t=>t.reporting_month<=month)-upTo(t=>t.reporting_month<month);
-  });
-  return report;
-}
 // An old card payment recorded as spending may have lowered an opening amount.
 function touchesCardOpening(t){return key(t?.category_id)==='credit_card'&&!isCardAccount(t.account_id)&&allCards().filter(cardOpening).some(id=>cardDay(t.transaction_date)>cardOpening(id).bill_date)}
 const CARD_OPENING_WARNING='This card payment may have lowered an opening bill. If you change it, correct that card\'s opening bill too.';
@@ -136,8 +125,6 @@ function openStep(page,{view=null,month=''}={}){S.cardStack=[...(S.cardStack||[]
 function openCardView(view){openStep(S.page,{view})}
 function closeStep(){
   if(!(S.cardStack||[]).length)return;
-  // The report lies on top of the step, so it closes first and the step gets its place in the history back.
-  if(S.report){history.pushState({portosStep:true},'');closeMonthlyReport();return}
   const last=S.cardStack.pop();if(S.page!==last.page)S.txnPage=0;S.page=last.page;S.cardView=last.view;closeModal();renderApp();window.scrollTo({top:last.y,left:0,behavior:'instant'});
 }
 function resetCardView(){const depth=(S.cardStack||[]).length;S.cardStack=[];S.cardView=null;if(depth)history.go(-depth)}
@@ -154,11 +141,6 @@ function cardLimitHtml(month){
   if(S.masked)return `<div class="card-limit-head"><span>Extras limit</span><strong>${money(0)}</strong></div>`;
   const now=isCurrentMonth(month),point=localDateParts(new Date()).day/cardLastDay(month)*100,text=l.level==='over'?`Over by ${money(-l.left)}`:l.level==='near'?`Almost used · ${money(l.left)} left`:`${money(l.left)} left`;
   return `<div class="card-limit-head"><span>${text}</span><span>of ${money(l.limit)}</span></div><div class="card-limit-bar ${l.level}" role="img" aria-label="${l.ratio.toFixed(0)}% of the extras limit used"><span style="width:${Math.min(100,l.ratio).toFixed(1)}%"></span>${now?`<i style="left:${point.toFixed(1)}%"></i>`:''}</div>${now?'<p class="card-note">The line marks today\'s point in the month.</p>':''}`;
-}
-function cardsDashboardHtml(month){
-  if(!cardMenuAvailable())return '';
-  const total=cardSpending(month),started=startedCards().length;
-  return `<div class="section-title">Credit cards <span>Spent this month</span></div><button type="button" class="card card-open" data-card-open="">${started?`<div class="card-open-head"><span class="metric-value">${money(total.spent)}</span>${uiIcon('chevronRight')}</div>${cardLimitHtml(month)}`:`<div class="card-open-head"><span>No card started yet</span>${uiIcon('chevronRight')}</div>`}</button>`;
 }
 function renderCards(){
   const month=currentAnalysisMonth(),ids=cardAccounts(),total=cardSpending(month),startsNow=startedCards().some(id=>cardOpening(id).bill_date.slice(0,7)===month);

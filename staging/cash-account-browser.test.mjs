@@ -16,7 +16,7 @@ for(const width of [360,390,1280]){
   for(const id of Object.keys(names)){
     await open(id);assert.equal(await at(p),`cash|cash|${id}|1`);assert.equal((await title(p)).trim(),names[id])
     const r=await p.evaluate(id=>({balance:money(monthlyLiquidBalances(S.month)[id].amount),ids:qa('#page [data-edit]').map(b=>b.dataset.edit),want:transactions(S.month).filter(t=>flowForAccount(t,id)).map(t=>t.transaction_id),update:qa('#page [data-balance]').map(b=>b.dataset.balance),marked:qa('#sidebar [aria-current]').map(b=>b.dataset.page),wide:document.documentElement.scrollWidth<=innerWidth}),id)
-    assert.equal(await p.locator('.card-summary .metric-value').innerText(),r.balance);assert.deepEqual(r.update,[id]);assert.ok(r.ids.every(x=>r.want.includes(x)));assert.equal(r.ids.length,Math.min(10,r.want.length));assert.ok(r.wide);if(wide)assert.deepEqual(r.marked,['cash'])
+    assert.equal(await p.locator('.card-summary .metric-value').innerText(),r.balance);assert.deepEqual(r.update,[id]);assert.ok(r.ids.every(x=>r.want.includes(x)));assert.equal(r.ids.length,Math.min(10,r.want.length));assert.ok(r.wide);if(wide)assert.deepEqual(r.marked,[])
     seen.push(await flat(p));if(shots)await p.screenshot({path:join(shots,`${width}-${id}.png`),fullPage:true})
     await p.goBack();assert.equal(await at(p),'home|||0')
   }
@@ -37,8 +37,6 @@ for(const width of [360,390,1280]){
     assert.equal(await p.locator('.card-choice .tile').count(),3);await p.click('[data-cash-tile="wallet"]');assert.equal(await at(p),'cash|cash|wallet|1');assert.equal(await p.locator('[data-cash-tile="wallet"]').getAttribute('aria-pressed'),'true')
     await p.setViewportSize({width:700,height:850});await p.waitForFunction(()=>!q('.card-choice'));assert.equal(await at(p),'cash|cash|wallet|1');await p.setViewportSize({width,height:850});await p.waitForFunction(()=>q('.card-choice'));await p.goBack();assert.equal(await at(p),'home|||0');ok('1280: the tiles change the account, one step deep, and a resize keeps it')
   }
-  // All accounts together is still there.
-  await p.evaluate(()=>navigateToPage('home'));await p.click('.link-btn[data-open="cash"]');assert.equal(await at(p),'cash|||1');for(const id of Object.keys(names))assert.ok(await p.locator(`[data-balance="${id}"]`).count(),id);ok(`${width}: Details still opens all cash accounts`)
   await p.context().close()
 }
 // Without the month before, or with a shared bill that is not paid back, one sentence stands in for money in and out.
@@ -59,14 +57,14 @@ const [save]=await sent(()=>p.click('#balanceForm .btn-primary'));assert.equal(s
 ok('update balance saves this account for the shown month and stays on it')
 await p.click('#nextMonth');await p.click('#cashAll');await p.click('[data-edit="t2"]');await p.fill('[name=amount]','630000');assert.deepEqual((await sent(()=>p.click('#activityForm .btn-primary'))).map(r=>r.action),['updateTransaction']);assert.equal(await at(p),'cash|cash|ops|1');assert.match(await flat(p),/630,000/)
 await p.click('[data-delete="t2"]');await p.waitForFunction(()=>!S.busy&&!S.data.transactions.some(t=>t.transaction_id==='t2')&&!q('[data-delete="t2"]'));assert.equal(await at(p),'cash|cash|ops|1');ok('edit and delete stay on the account')
-await p.evaluate(()=>{maps().accounts.ops.include_in_liquid_cash=false;renderApp()});assert.equal(await at(p),'cash|||1');assert.match(await title(p),/Cash accounts/);ok('an account that is no longer a cash account shows all of them instead')
+await p.evaluate(()=>{maps().accounts.ops.include_in_liquid_cash=false;renderApp()});assert.equal(await at(p),'home|||0');ok('an account that is no longer a cash account shows Home instead')
 // The missing wallet cash is calculated, so it is a line of the summary and not a transaction.
 await p.evaluate(()=>navigateToPage('home'));await p.waitForTimeout(100);await p.evaluate(()=>openCashAccount('wallet'));await p.click('#prevMonth');await p.click('[data-balance="wallet"]');await p.fill('[name=actual_balance]','390000');await sent(()=>p.click('#balanceForm .btn-primary'));assert.match(await flat(p),/Unaccounted Counted as spending/);assert.equal(await p.locator('#page [data-edit^="balance-check"]').count(),0);assert.doesNotMatch(await flat(p,'.txn-feed-list'),/Cash shortfall/);ok('missing wallet cash shows as unaccounted, counted as spending')
 // Spending and income of each account follow the same rules as the totals of the month.
 {
   const d=await w.open(390),view=async(id,month='2027-05')=>{await d.evaluate(()=>navigateToPage('home'));await d.waitForTimeout(100);await d.evaluate(([id,month])=>{openCashAccount(id);S.month=month;renderApp()},[id,month]);return flat(d)}
   const push=rows=>d.evaluate(rows=>S.data.transactions.push(...rows.map((r,i)=>({transaction_id:'x'+S.data.transactions.length+i,transaction_date:r.reporting_month+'-10',note:'Demo',...r}))),rows)
-  const adds=month=>d.evaluate(month=>{const cash=['ops','bank','wallet'].map(id=>accountFlows(month,id)),add=k=>cash.reduce((s,x)=>s+x[k],0),cards=transactions(month).filter(t=>key(t.account_id).startsWith('cc_')).reduce((s,t)=>s+consumptionExpense(t),0);return{spent:add('spent')+add('cardPayments')+cards-reportExpenseData(month).total,income:add('income')-actualCashIncome(month)}},month)
+  const adds=month=>d.evaluate(month=>{const cash=['ops','bank','wallet'].map(id=>accountFlows(month,id)),add=k=>cash.reduce((s,x)=>s+x[k],0),cards=transactions(month).filter(t=>key(t.account_id).startsWith('cc_')).reduce((s,t)=>s+consumptionExpense(t),0);return{spent:add('spent')+add('cardPayments')+cards-monthlyForecast(month).actualExpense,income:add('income')-actualCashIncome(month)}},month)
   const base=await d.evaluate(()=>['ops','bank','wallet'].map(id=>accountFlows('2027-05',id).spent))
   assert.match(await view('ops'),new RegExp(`Spent this month Only your share of shared bills Rp ${base[0].toLocaleString('en-US')} Income this month Rp 12,000,000`))
   let s=await view('bank');assert.match(s,/Money out Rp 5,300,000/);assert.match(s,/Spent this month Rp 3,800,000/);assert.doesNotMatch(s,/Income this month/)

@@ -11,8 +11,8 @@ const [,,baseline,candidate='app.js']=process.argv
 assert(baseline,'give the baseline app.js')
 const inert=new Proxy(function(){},{get:(_,k)=>k===Symbol.toPrimitive?()=>'':k==='length'?0:k===Symbol.iterator?[][Symbol.iterator].bind([]):inert,
   apply:()=>inert,construct:()=>inert,set:()=>true})
-const names=['balancesForMonth','monthlyLiquidBalances','totalForMonth','monthlyForecast','forecastSeries','availableToDeployData',
-  'dashboardCashPositionHtml','portfolioRecordedRows','reportCashRows']
+const names=['balancesForMonth','monthlyLiquidBalances','totalForMonth','monthlyForecast','forecastSeries',
+  'portfolioRecordedRows','reportCashRows']
 const load=file=>{
   const store={getItem:()=>null,setItem(){},removeItem(){}}
   const page={document:inert,localStorage:store,sessionStorage:store,navigator:{onLine:false},location:{href:'http://localhost/',search:'',hash:''},
