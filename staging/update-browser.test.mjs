@@ -42,7 +42,8 @@ await test('the month saved here is the month the single forms and the old butto
 
 await test('wrong amounts are not sent; a bank account below zero is allowed; a zero counts',async()=>{
   const w=await world({day:'2027-06-01'}),p=await w.open(390);await go(p,'update');await fill(p,{'cash:ops':1*M,'market_value:luna':-5});let r=await save(w,p);assert.equal(r.said,'Check the amount of Demo Luna Fund.');assert.equal(r.sent.length,0);assert.equal(await p.inputValue(field('cash:ops')),'1000000')
-  await fill(p,{'cash:ops':-2000,'cash:wallet':0,'market_value:luna':''});await p.fill('#updateDate','');r=await save(w,p);assert.equal(r.said,'Enter the date you checked the values.');await p.fill('#updateDate','2027-06-01');r=await save(w,p);assert.equal(r.said,'2 values saved.');assert.deepEqual(r.sent.map(x=>Number(x.balance.actual_balance)),[-2000,0]);await w.close()
+  await fill(p,{'cash:ops':-2000,'cash:wallet':0,'market_value:luna':''});await p.fill('#updateDate','');r=await save(w,p);assert.equal(r.said,'Enter the date you checked the values.');await p.fill('#updateDate','2027-06-01');r=await save(w,p);assert.equal(r.said,'2 values saved.');assert.deepEqual(r.sent.map(x=>Number(x.balance.actual_balance)),[-2000,0]);
+  const {'cash:ops':ops,'cash:wallet':wallet,...rest}=ALL;await fill(p,rest);r=await save(w,p);assert.equal(r.said,'4 values saved.');assert.match(await text(p,'.update-head'),/cannot be saved while a cash account is below zero/);await fill(p,{'cash:ops':ops});assert.equal((await save(w,p)).said,'May 2027 is complete and saved.');await w.close()
 })
 
 await test('the running month: any value on any day, and the month is not saved',async()=>{
@@ -55,6 +56,14 @@ await test('a failure on the way: what was saved stays, the rest can be sent aga
   await p.evaluate(()=>{const real=post;let n=0;window.realPost=real;post=(action,x)=>action==='saveValuation'&&++n===2?Promise.reject(new Error('No connection.')):real(action,x)})
   const r=await save(w,p);assert.equal(r.said,'4 of 6 saved. No connection.');assert.equal(w.sheet.rows('Portfolio_Snapshots').filter(x=>x.reporting_month==='2027-05').length,0);assert.equal(await p.inputValue(field('market_value:orbit')),'21000000')
   await p.evaluate(()=>{post=realPost});const again=await save(w,p);assert.equal(again.said,'May 2027 is complete and saved.');assert.deepEqual(again.sent.map(x=>x.action),['saveValuation','saveValuation','saveMonthSnapshot']);for(const [k,v] of Object.entries(ALL))assert.deepEqual(row(w.sheet,'2027-05',k.split(':')[1]),[v],k);await w.close()
+})
+
+await test('a correction of a saved month that fails on the way reaches the saved month when it is sent again',async()=>{
+  const w=await world({day:'2027-06-01'}),p=await w.open(390);await go(p,'update');await fill(p,ALL);await save(w,p)
+  const fail=action=>p.evaluate(action=>{window.realPost=window.realPost||post;let n=0;post=(a,x)=>a===action&&++n===1?Promise.reject(new Error('No connection.')):realPost(a,x)},action)
+  await fail('saveMonthSnapshot');await fill(p,{'market_value:orbit':22*M});assert.equal((await save(w,p)).said,'1 of 1 saved. No connection.');assert.deepEqual(row(w.sheet,'2027-05','orbit'),[21*M])
+  assert.deepEqual((await save(w,p)).sent.map(x=>x.action),['saveValuation','saveMonthSnapshot']);assert.deepEqual(row(w.sheet,'2027-05','orbit'),[22*M]);assert.equal((await save(w,p)).said,'Nothing new to save.')
+  await fail('saveValuation');await fill(p,{'cash:ops':8*M,'market_value:orbit':23*M});assert.equal((await save(w,p)).said,'1 of 2 saved. No connection.');await save(w,p);assert.deepEqual([row(w.sheet,'2027-05','ops'),row(w.sheet,'2027-05','orbit')],[[8*M],[23*M]]);await w.close()
 })
 
 await test('hidden values: no amounts, and nothing can be typed',async()=>{

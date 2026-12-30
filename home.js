@@ -304,9 +304,9 @@ function updateNote(row,text){
 }
 function renderUpdate(){
   const month=updateMonth(),{cash,invested}=updateRows(month),rows=[...cash,...invested],ended=monthHasEnded(month),saved=!!snapshotStatus(month),missing=rows.filter(r=>r.required&&r.saved===null).length;
-  if(S.updateDraft?.month!==month)S.updateDraft={month,values:{},date:today()};
+  if(S.updateDraft?.month!==month)S.updateDraft={month,values:{},late:[],date:today()};
   const draft=S.updateDraft,textOf=r=>draft.values[r.field]??(r.saved===null?'':String(r.saved));
-  const status=saved?`${monthLabel(month)} is saved. You can still correct a value.`:!ended?`${monthLabel(month)} is not over. You can already update any value.`:missing?`${missing} of ${rows.filter(r=>r.required).length} values still needed. ${monthLabel(month)} is saved when the last one is in.`:`Every value is in. Save to finish ${monthLabel(month)}.`;
+  const status=saved?`${monthLabel(month)} is saved. You can still correct a value.`:!ended?`${monthLabel(month)} is not over. You can already update any value.`:missing?`${missing} of ${rows.filter(r=>r.required).length} values still needed. ${monthLabel(month)} is saved when the last one is in.`:!readyToClose(month)?`Every value is in, but ${monthLabel(month)} cannot be saved while a cash account is below zero.`:`Every value is in. Save to finish ${monthLabel(month)}.`;
   const list=(title,sub,items)=>items.length?`<div>${deskTitle(title,sub)}<div class="card list-card">${items.map(r=>`<label class="list-row static update-row"><span>${esc(r.label)}<small data-note="${esc(r.field)}">${esc(updateNote(r,draft.values[r.field]??''))}</small></span><input type="number" step="any" ${r.cash?'':'min="0"'} inputmode="decimal" name="${esc(r.field)}" value="${S.masked?'':esc(textOf(r))}" placeholder="${S.masked?'Hidden':'Amount'}" ${S.masked?'disabled':''}></label>`).join('')}</div></div>`:'';
   $('page').innerHTML=`<form id="updateForm" novalidate><div class="card update-head"><div class="update-fields"><div class="field"><label for="updateMonth">Values at the end of</label><select id="updateMonth">${updateMonths().map(m=>`<option value="${m}" ${m===month?'selected':''}>${esc(monthLabel(m))}${isCurrentMonth(m)?', so far':''}</option>`).join('')}</select></div><div class="field"><label for="updateDate">Checked on</label><input id="updateDate" type="date" value="${esc(draft.date)}" required></div></div><p class="metric-sub">${esc(status)}</p>${S.masked?'<p class="metric-sub">Show values to change them.</p>':''}</div>
   <div class="desk-columns even">${list('Cash accounts','',cash)}${list('Investments','',invested)}</div><p class="card-note">Leave a line empty to skip it.</p><div class="modal-actions update-actions"><button type="submit" class="btn btn-primary" ${S.masked?'disabled':''}>Save values</button></div></form>`;
@@ -315,7 +315,9 @@ function renderUpdate(){
   $('updateForm').onsubmit=e=>{e.preventDefault();saveUpdate(e.target,month,rows)};
 }
 async function saveUpdate(form,month,rows){
-  const draft=S.updateDraft,changed=rows.filter(r=>{const t=(draft.values[r.field]??'').trim();return t!==''&&Number(t)!==r.saved});
+  // Late: saved as a value, but not yet in the copy of a saved month, because something failed on the way. It is sent again.
+  const draft=S.updateDraft,late=r=>draft.late.includes(r.field);rows.filter(late).forEach(r=>{if(!draft.values[r.field]?.trim())draft.values[r.field]=String(r.saved)});
+  const changed=rows.filter(r=>{const t=(draft.values[r.field]??'').trim();return t!==''&&(late(r)||Number(t)!==r.saved)});
   const wrong=changed.find(r=>!Number.isFinite(Number(draft.values[r.field]))||!r.cash&&Number(draft.values[r.field])<0);if(wrong)return toast(`Check the amount of ${wrong.label}.`);
   if(!draft.date)return toast('Enter the date you checked the values.');
   const finish=()=>monthHasEnded(month)&&!snapshotStatus(month)&&readyToClose(month);if(!changed.length&&!finish())return toast('Nothing new to save.');
@@ -325,12 +327,12 @@ async function saveUpdate(form,month,rows){
       setFormBusy(form,true,`Saving ${done+1} of ${changed.length}…`);const amount=draft.values[r.field].trim();
       if(r.cash)await post('saveAccountBalance',{balance:{reporting_month:month,account_id:r.id,actual_balance:amount,balance_observed_date:draft.date,source:'banking_app'}});
       else{const statement=r.confirmed;await post(statement?'confirmValuation':'saveValuation',{valuation:{reporting_month:month,instrument_id:r.id,value_type:r.valueType,amount,source:statement?'bank_statement':'app_display',status:statement?'confirmed':'provisional',[statement?'statement_received_date':'value_observed_date']:draft.date}})}
-      done++;delete draft.values[r.field];r.typed=Number(amount);
+      done++;delete draft.values[r.field];r.typed=Number(amount);if(snapshotStatus(month)&&(r.cash||r.snapshot)&&!late(r))draft.late.push(r.field);
     }
     setFormBusy(form,true,'Refreshing app data…');
     // A saved month keeps its own copy of the values, so a correction is written there too.
     const status=snapshotStatus(month),copy=changed.filter(r=>r.cash||r.snapshot);
-    if(status&&copy.length){const own=rawRowsAt(month).map(r=>({instrument_id:r.instrument_id,amount:r.amount,value_basis:r.value_basis,source_reference:r.source_reference,notes:r.notes}));copy.forEach(r=>{const line=own.find(x=>key(x.instrument_id)===r.id);if(line)line.amount=r.typed;else own.push({instrument_id:r.id,amount:r.typed,value_basis:'compiled_month_end'})});await post('saveMonthSnapshot',{reporting_month:month,status,rows:own})}
+    if(status&&copy.length){const own=rawRowsAt(month).map(r=>({instrument_id:r.instrument_id,amount:r.amount,value_basis:r.value_basis,source_reference:r.source_reference,notes:r.notes}));copy.forEach(r=>{const line=own.find(x=>key(x.instrument_id)===r.id);if(line)line.amount=r.typed;else own.push({instrument_id:r.id,amount:r.typed,value_basis:'compiled_month_end'})});await post('saveMonthSnapshot',{reporting_month:month,status,rows:own});draft.late=[]}
     if(!await syncData(false,false))return toast('Saved to Google Sheets, but app refresh failed — tap Sync.');
     if(finish()){await post('saveMonthSnapshot',{reporting_month:month,status:canConfirmMonth(month)?'confirmed_closed':'provisional_closed',rows:estimateHoldingRows(month).map(r=>({instrument_id:r.instrument_id,amount:r.amount,value_basis:r.value_basis,notes:'Saved from app month-end workflow'}))});await syncData(false,false);return toast(`${monthLabel(month)} is complete and saved.`)}
     toast(`${done} ${done===1?'value':'values'} saved.`);
