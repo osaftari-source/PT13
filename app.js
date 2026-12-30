@@ -1,6 +1,6 @@
 'use strict';
-/* PortOS OS v13.10.0 — Monthly Financial Command Centre. */
-const APP_VERSION='OS v13.10.0';
+/* PortOS OS v13.11.0 — Monthly Financial Command Centre. */
+const APP_VERSION='OS v13.11.0';
 const K={endpoint:'pt13_endpoint',token:'pt13_token',cache:'pt13_cache',pin:'pt13_pin_hash',salt:'pt13_pin_salt',mask:'pt13_values_masked',unlocked:'pt13_unlocked_until',away:'pt13_away_at',theme:'pt13_theme',menu:'pt13_menu_closed'};
 const SESSION_MS=5*60*1000, AWAY_MS=60*1000;
 function uiIcon(name){
@@ -31,7 +31,7 @@ function uiIcon(name){
   };
   return icons[name]||'';
 }
-const S={data:null,page:'home',month:'',masked:localStorage.getItem(K.mask)==='1',txnExpanded:false,txnPage:0,sort:'date',filters:{type:'',account:'',category:'',costCentre:'',needsNote:false,query:''},charts:{},busy:false,syncing:false,theme:localStorage.getItem(K.theme)||'system',updateMessage:'Ready to check for updates.',updateAvailable:false,updateBusy:false,report:null,portfolioBasis:'recorded',planScenario:'base'};
+const S={data:null,page:'home',month:'',masked:localStorage.getItem(K.mask)==='1',txnExpanded:false,txnPage:0,sort:'date',filters:{type:'',account:'',category:'',costCentre:'',needsNote:false,query:''},charts:{},busy:false,syncing:false,theme:localStorage.getItem(K.theme)||'system',updateMessage:'Ready to check for updates.',updateAvailable:false,updateBusy:false,planScenario:'base'};
 let portosInstallPrompt=null, portosWaitingWorker=null, portosRegistration=null, portosReloading=false;
 const $=id=>document.getElementById(id), q=(s,e=document)=>e.querySelector(s), qa=(s,e=document)=>Array.from(e.querySelectorAll(s));
 const esc=v=>String(v??'').replace(/[&<>'"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[m]));
@@ -48,7 +48,7 @@ function localDateParts(value=new Date()){
 }
 const localDateString=(value=new Date())=>{const d=localDateParts(value);return `${d.year}-${pad2(d.month)}-${pad2(d.day)}`};
 const localMonthString=(value=new Date())=>{const d=localDateParts(value);return `${d.year}-${pad2(d.month)}`};
-const yyyyMm=d=>localMonthString(d), today=()=>localDateString(new Date()), thisMonth=()=>localMonthString(new Date());
+const today=()=>localDateString(new Date()), thisMonth=()=>localMonthString(new Date());
 const monthCompare=(a,b)=>String(a||'').localeCompare(String(b||''));
 function selectedMonthStatus(month){if(!month||month==='OPENING')return 'baseline';const current=thisMonth();if(monthCompare(month,current)<0)return 'past';if(monthCompare(month,current)>0)return 'future';return 'current'}
 const isPastMonth=month=>selectedMonthStatus(month)==='past', isCurrentMonth=month=>selectedMonthStatus(month)==='current', isFutureMonth=month=>selectedMonthStatus(month)==='future';
@@ -66,12 +66,11 @@ const pct=v=>S.masked?'••••••':`${n(v)>=0?'+':''}${n(v).toFixed(2)}%
 const mult=v=>S.masked?'••••••':`${n(v).toFixed(1)}×`;
 const bool=v=>v===true||key(v)==='true'||key(v)==='yes'||String(v)==='1';
 function resolvedTheme(){return S.theme==='system'?(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):S.theme}
-// The page may have its own tokens: the monthly report keeps its original colors, on screen and in print.
 function cssToken(name){return getComputedStyle($('page')||document.documentElement).getPropertyValue(name).trim()}
 function applyTheme(){const t=resolvedTheme();document.documentElement.dataset.theme=t;const meta=q('meta[name="theme-color"]');if(meta)meta.content=cssToken('--bg')||(t==='dark'?'#070f18':'#eef2f6');if(window.Chart){Chart.defaults.font.family=cssToken('--font')||'sans-serif';Chart.defaults.color=cssToken('--ink-3');Chart.defaults.borderColor=cssToken('--line');Chart.defaults.font.size=11}}
 function setTheme(theme){S.theme=['system','light','dark'].includes(theme)?theme:'system';localStorage.setItem(K.theme,S.theme);applyTheme();if(S.data&&isUnlocked())renderApp()}
 
-function toast(msg){$('toastHost').innerHTML=`<div class="toast">${esc(msg)}</div>`;setTimeout(()=>{$('toastHost').innerHTML='';},2800)}
+function toast(msg){$('toastHost').innerHTML=`<div class="toast">${esc(msg)}</div>`;clearTimeout(toast.timer);toast.timer=setTimeout(()=>{$('toastHost').innerHTML='';},2800)}
 
 function isInstalledApp(){return (window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches)||window.navigator.standalone===true}
 function refreshUpdateStatusCard(){
@@ -285,83 +284,16 @@ function selectableCategoriesForType(type,t={}){
 function displayInst(id){return maps().instruments[key(id)]?.display_name||id||'—'}
 function displayAcc(id){return maps().accounts[key(id)]?.display_name||id||'—'}
 function actualByType(month,type){return transactions(month).filter(t=>key(t.transaction_type)===type).reduce((s,t)=>s+n(t.amount),0)}
-const SPEND_KINDS=[
-  ['food_out','Food & drinks out'],
-  ['groceries_toiletries','Groceries & toiletries'],
-  ['transport','Transport'],
-  ['utilities_telco','Utilities & telco'],
-  ['services','Services, fees & gifts'],
-  ['entertainment','Entertainment & leisure'],
-  ['fuel','Fuel'],
-  ['vehicle_parts','Vehicle parts & servicing'],
-  ['clothing','Clothing & footwear'],
-  ['health_pharmacy','Health & pharmacy'],
-  ['fixed_commitment','Fixed commitments'],
-  ['untracked','Untracked']
-];
-const SPEND_KIND_LABELS=Object.fromEntries(SPEND_KINDS);
-
-const SPEND_KIND_NOTE_RULES=[
-  ['untracked',['top up ovo','top up gopay','gopay','ovo','living cost','cash','lupa','hutang']],
-  ['fuel',['bensin','pertalite','pertamax','solar']],
-  ['vehicle_parts',['jok mobil','head unit','kaca film','dashcam','rubber damper','wiper',
-    'aksesoris mobil','card holder','pajak mobil','servis mobil','cuci mobil']],
-  ['transport',['hiace','grab','gojek','taxi','whoosh','blue bird','travel ','sleeper bus',
-    'ongkir','indah cargo','ferry','wrapping bagasi','transport','bandara','odong',
-    'bandung purwakarta']],
-  ['utilities_telco',['listrik','telkomsel','indihome','orbit','pulsa','paket data','gas 12',
-    'pascabayar','halo','uang sampah','maxstream','pompa air','lampu kontrakan','selang']],
-  ['health_pharmacy',['obat','halodoc','soft lens','apotek','klinik','sukses sehat','vitamin',
-    'dokter']],
-  ['clothing',['baju','sepatu','sendal','tas','kaos','celana','jaket','uniqlo']],
-  ['groceries_toiletries',['alfamart','indomart','indomaret','pim mart','fami mart','belanja',
-    'fruits','buah','mihun','teri ','ikan','duren','household','panci','mall','alat mandi',
-    'deodoran','parfum','sunblock','sabun','shampoo']],
-  ['food_out',['makan','jajan','kopi','coffee','pujasera','gofood','mixue','mcd','kfc','jco',
-    'starbucks','sate','sarapan','ayam','dim sum','roti','popcorn','teh botol','chococheese',
-    'croissant','asinan','eating out','king fc','minum','burger','marugame','sederhana',
-    'geprek','seafood','rujak','asb','pak haji','pjs','basecamp','maroon','marbun','zhafira',
-    'yah ron','cake','bday']],
-  ['services',['laundry','pijat','pangkas','potong rambut','potong rumput','restring',
-    'sms banking','admin sms','notif sms','materai','passport','visa ','hadiah','kado',
-    'uang duka','jamuan','bunga','maulid','zakat','sedekah','alat tulis','kabel','tumblr']],
-  ['entertainment',['berenang','swimming','playtopia','fotobox','game master','tiket',
-    'hitting partner','uang bola','face paint','liburan','hi and low','imago','dago','boneka',
-    'mainan','sepeda','toys','raden saleh']]
-];
-
-const SPEND_KIND_CATEGORY_FALLBACK={
-  kpr:'fixed_commitment', spouse_rent:'fixed_commitment', spouse_fixed:'fixed_commitment',
-  mamah:'fixed_commitment', gold_instalment:'fixed_commitment',
-  loan_repayment:'fixed_commitment', home_meals:'food_out', spouse_meals:'food_out',
-  home_groceries:'groceries_toiletries', spouse_groceries:'groceries_toiletries',
-  home_phone:'utilities_telco', spouse_phone:'utilities_telco',
-  credit_card:'untracked', cash_withdrawal:'untracked', cash_unaccounted:'untracked',
-  vehicle_upgrade:'vehicle_parts', vehicle_routine:'vehicle_parts', vehicle_fuel:'fuel',
-  intercity_travel:'transport', zakat:'services', home_fixed:'services'
-};
-
-function spendKindFor(t){
-  const note=key(t.note);
-  if(note){
-    for(const [kind,words] of SPEND_KIND_NOTE_RULES)
-      for(const w of words) if(note.includes(w)) return kind;
-  }
-  return SPEND_KIND_CATEGORY_FALLBACK[key(t.category_id)]||'';
-}
-function spendKindLabel(id){return SPEND_KIND_LABELS[key(id)]||'Unclassified'}
 function personalExpense(t){if(key(t.transaction_type)==='expense')return n(t.amount);if(key(t.transaction_type)==='split_bill')return n(t.my_share);if(key(t.transaction_type)==='card_refund')return -n(t.amount);return 0}
 function transactionCategory(t){return maps().categories[key(t?.category_id)]||{}}
 function isCommittedInvestmentExpense(t){return personalExpense(t)!==0&&key(transactionCategory(t).cost_centre)==='committed_investment'}
 function consumptionExpense(t){const amount=personalExpense(t),cat=transactionCategory(t);return amount!==0&&bool(cat.include_in_spending_composition)&&key(cat.cost_centre)!=='committed_investment'?amount:0}
 function committedInvestmentActual(month){return transactions(month).filter(isCommittedInvestmentExpense).reduce((s,t)=>s+personalExpense(t),0)}
-function committedInvestmentForInstrument(month,instrumentId){return key(instrumentId)==='bsi_gold'?transactions(month).filter(t=>isCommittedInvestmentExpense(t)&&key(t.category_id)==='gold_instalment').reduce((s,t)=>s+personalExpense(t),0):0}
 function actualInvestmentTotal(month){return actualByType(month,'investment')+committedInvestmentActual(month)}
 function reallocationDeltaForInstrument(t,instrumentId){if(key(t?.transaction_type)!=='reallocation')return 0;const id=key(instrumentId);return (key(t.to_instrument_id)===id?n(t.amount):0)-(key(t.from_instrument_id)===id?n(t.amount):0)}
 function actualReallocationDelta(month,instrumentId){return transactions(month).filter(t=>key(t.transaction_type)==='reallocation').reduce((s,t)=>s+reallocationDeltaForInstrument(t,instrumentId),0)}
 function actualReallocationRows(month,instrumentId){const id=key(instrumentId);return transactions(month).filter(t=>key(t.transaction_type)==='reallocation'&&(key(t.from_instrument_id)===id||key(t.to_instrument_id)===id))}
 function effectiveReallocationFor(month,instrumentId){const rows=actualReallocationRows(month,instrumentId);return rows.length?rows.reduce((s,t)=>s+reallocationDeltaForInstrument(t,instrumentId),0):plannedReallocationFor(month,instrumentId)}
-function reallocationDeltaBetween(fromExclusive,toInclusive,instrumentId){return (S.data?.transactions||[]).filter(t=>key(t.transaction_type)==='reallocation'&&periodSortKey(t.reporting_month)>periodSortKey(fromExclusive)&&periodSortKey(t.reporting_month)<=periodSortKey(toInclusive)).reduce((s,t)=>s+reallocationDeltaForInstrument(t,instrumentId),0)}
 function isValuationIncomeCategory(categoryId){const c=maps().categories[key(categoryId)];return bool(c?.include_in_investment_earnings)&&!bool(c?.allow_transaction_entry)}
 function actualCashIncome(month){return transactions(month).filter(t=>key(t.transaction_type)==='income'&&!isValuationIncomeCategory(t.category_id)).reduce((s,t)=>s+n(t.amount),0)}
 // One cash account's own spending and income, by the same rules as the totals. An old card payment is left out and named
@@ -423,6 +355,7 @@ function valuationSortKey(v,index){return `${String(v.statement_received_date||v
 function latestValuationRecord(rows){return rows.map((v,i)=>({v,i})).sort((a,b)=>valuationSortKey(a.v,a.i).localeCompare(valuationSortKey(b.v,b.i))).at(-1)?.v}
 function activeValuation(instrumentId,month,valueType){const rows=(S.data?.assetValuations||[]).filter(v=>key(v.instrument_id)===key(instrumentId)&&v.reporting_month===month&&key(v.value_type)===key(valueType));const confirmed=latestValuationRecord(rows.filter(v=>key(v.status)==='confirmed'));if(confirmed)return confirmed;const provisional=latestValuationRecord(rows.filter(v=>key(v.status)==='provisional'));return provisional||latestValuationRecord(rows)}
 function planKeysForInstrument(instrumentId){const target=key(instrumentId),mapped=key(maps().instruments[target]?.plan_category_id||target);return [...new Set([target,mapped].filter(Boolean))]}
+function recordedInto(month,instrumentId){return transactions(month).filter(t=>key(t.transaction_type)==='investment'&&key(t.instrument_id)===key(instrumentId)).reduce((s,t)=>s+n(t.amount),0)}
 function plannedContributionFor(month,instrumentId){const target=key(instrumentId),actual=transactions(month).filter(t=>key(t.transaction_type)==='investment'&&key(t.instrument_id)===target).reduce((s,t)=>s+n(t.amount),0);if(actual>0)return actual;return instrumentPlanContribution(month,target)}
 function plannedReallocationFor(month,instrumentId){const keys=planKeysForInstrument(instrumentId);return planRows(month,'reallocation').filter(p=>keys.includes(key(p.category_id))).reduce((s,p)=>s+n(p.planned_amount),0)}
 function plannedValuationReturnFor(month){return planRows(month,'income').filter(p=>{const c=maps().categories[key(p.category_id)];return bool(c?.include_in_investment_earnings)&&!bool(c?.allow_transaction_entry)}).reduce((s,p)=>s+n(p.planned_amount),0)}
@@ -468,7 +401,7 @@ function estimateHoldingRows(month){
         if(latest){amount=n(latest.amount);const from=latest.reporting_month==='OPENING'?'':latest.reporting_month;periodsAfterTo(from,month).forEach(m=>{amount+=plannedContributionFor(m,inst.instrument_id)+effectiveReallocationFor(m,inst.instrument_id)+plannedValuationReturnFor(m)});basis='valuation_plus_activity';}
         else {amount+=plannedContributionFor(month,inst.instrument_id)+effectiveReallocationFor(month,inst.instrument_id)+plannedValuationReturnFor(month);basis='planned_valuation_estimate';}
       }
-      else if(method==='manual_market_value'){activityMonths.forEach(m=>{amount+=effectiveReallocationFor(m,inst.instrument_id)});basis='latest_value_plus_reallocation';}
+      else if(method==='manual_market_value'){activityMonths.forEach(m=>{amount+=recordedInto(m,inst.instrument_id)+effectiveReallocationFor(m,inst.instrument_id)});basis='latest_value_plus_reallocation';}
     }
     result.push({...r,amount,value_basis:basis});
   });
@@ -486,13 +419,6 @@ function monthlyForecast(month){const income=planIncomeUpdated(month),expense=pl
 function planAmount(month,section,categoryId,classification=''){return planRows(month,section).filter(p=>key(p.category_id)===key(categoryId)&&(!classification||key(p.plan_classification)===key(classification))).reduce((s,p)=>s+n(p.planned_amount),0)}
 function thpForMonth(month){return planAmount(month,'income','salary')||GUARANTEED_THP}
 function expenseRows(month){return transactions(month).filter(t=>personalExpense(t)!==0)}
-function sinkingFundData(month){
-  const rows=planRows(month,'sinking'),funds={};
-  rows.forEach(r=>{const id=key(r.category_id);funds[id]=funds[id]||{id,label:displayCat(id),opening:0,setaside:0,draw:0,closing:0,nextDraw:null};const cls=key(r.plan_classification),amt=n(r.planned_amount);if(cls.includes('opening'))funds[id].opening=amt;else if(cls.includes('setaside'))funds[id].setaside=amt;else if(cls.includes('draw'))funds[id].draw=amt;else if(cls.includes('closing'))funds[id].closing=amt});
-  Object.values(funds).forEach(f=>{f.nextDraw=nextSinkingDraw(f.id,month)});
-  return{funds:Object.values(funds).sort((a,b)=>categorySortValue(maps().categories[key(a.id)])-categorySortValue(maps().categories[key(b.id)])),setasideTotal:Object.values(funds).reduce((s,f)=>s+f.setaside,0),drawTotal:Object.values(funds).reduce((s,f)=>s+f.draw,0),closingTotal:Object.values(funds).reduce((s,f)=>s+f.closing,0)}
-}
-function nextSinkingDraw(categoryId,afterMonth){const rows=(S.data?.monthlyPlan||[]).filter(r=>key(r.section)==='sinking'&&key(r.category_id)===key(categoryId)&&key(r.plan_classification).includes('draw')&&n(r.planned_amount)<0&&r.reporting_month>=afterMonth).sort((a,b)=>String(a.reporting_month).localeCompare(String(b.reporting_month)));const r=rows[0];return r?{month:r.reporting_month,amount:Math.abs(n(r.planned_amount)),notes:r.notes||''}:null}
 function budgetFrameworkData(month){
   const centres={},byCategory={},ensure=id=>{id=key(id)||'unassigned';centres[id]=centres[id]||{id,label:costCentreLabel(id),consumption:0,cashOutflow:0,plan:0,cashPlan:0,categories:{}};return centres[id]};
   let consumption=0,cashOutflow=0;
@@ -501,15 +427,13 @@ function budgetFrameworkData(month){
   let consumptionPlan=0;
   planRows(month,'expenses').forEach(p=>{const id=key(p.category_id),cat=maps().categories[id]||{},cc=key(cat.cost_centre)||'unassigned',amt=n(p.planned_amount);consumptionPlan+=amt;const c=ensure(cc);c.plan+=amt;c.cashPlan+=amt;c.categories[id]=c.categories[id]||{id,label:displayCat(id),actual:0,cashOutflow:0,plan:0,consumption:true};c.categories[id].plan+=amt;byCategory[id]=byCategory[id]||{id,label:displayCat(id),actual:0,cashOutflow:0,plan:0,costCentre:cc,consumption:true};byCategory[id].plan+=amt});
   const goldPlan=planAmount(month,'investments','gold_instalment');if(goldPlan){const c=ensure('committed_investment');c.cashPlan+=goldPlan;c.categories.gold_instalment=c.categories.gold_instalment||{id:'gold_instalment',label:displayCat('gold_instalment'),actual:0,cashOutflow:0,plan:0,consumption:false};c.categories.gold_instalment.cashPlan=goldPlan}
-  const thp=thpForMonth(month),sinking=sinkingFundData(month),incomePlan=planCashIncome(month),incomeActual=actualCashIncome(month);
+  const thp=thpForMonth(month),incomePlan=planCashIncome(month),incomeActual=actualCashIncome(month);
   const investmentRows=planRows(month,'investments'),investmentPlan=investmentRows.reduce((s,p)=>s+n(p.planned_amount),0),investablePlan=investmentRows.filter(p=>key(p.category_id)!=='gold_instalment').reduce((s,p)=>s+n(p.planned_amount),0),investmentActual=actualInvestmentTotal(month),investableActual=actualByType(month,'investment');
-  const cashOutflowPlan=consumptionPlan+goldPlan,totalSurplusPlan=incomePlan-(cashOutflowPlan+sinking.setasideTotal),postInvestmentSurplusPlan=totalSurplusPlan-investablePlan,totalSurplusActual=incomeActual-(cashOutflow+sinking.setasideTotal),postInvestmentSurplusActual=totalSurplusActual-investableActual;
+  const cashOutflowPlan=consumptionPlan+goldPlan,totalSurplusPlan=incomePlan-cashOutflowPlan-plannedSinkingDraws(month),postInvestmentSurplusPlan=totalSurplusPlan-investablePlan,totalSurplusActual=incomeActual-cashOutflow,postInvestmentSurplusActual=totalSurplusActual-investableActual;
   const centreOrderIndex=id=>{const i=COST_CENTRE_ORDER.findIndex(x=>x[0]===id);return i<0?999:i};const centreList=Object.values(centres).filter(c=>c.consumption||c.cashOutflow||c.plan||c.cashPlan).sort((a,b)=>centreOrderIndex(a.id)-centreOrderIndex(b.id));
-  return{month,comparison,centres,centreList,byCategory,consumption,cashOutflow,consumptionPlan,goldPlan,cashOutflowPlan,thp,cashOutflowVariance:cashOutflow-thp,incomePlan,incomeActual,investmentPlan,investablePlan,investmentActual,investableActual,sinking,totalSurplusPlan,totalSurplusActual,postInvestmentSurplusPlan,postInvestmentSurplusActual}
+  return{month,comparison,centres,centreList,byCategory,consumption,cashOutflow,consumptionPlan,goldPlan,cashOutflowPlan,thp,cashOutflowVariance:cashOutflow-thp,incomePlan,incomeActual,investmentPlan,investablePlan,investmentActual,investableActual,totalSurplusPlan,totalSurplusActual,postInvestmentSurplusPlan,postInvestmentSurplusActual}
 }
-function flagBadge(over){return `<span class="plan-flag ${over?'neg':'muted'}">${over?'over plan':'within plan'}</span>`}
 function planDeltaText(actual,plan){const diff=n(actual)-n(plan);if(Math.abs(diff)<1)return 'on plan';return diff>0?`${compact(diff)} over`:`${compact(Math.abs(diff))} under`}
-function reportPlanDeltaText(actual,plan){const diff=n(actual)-n(plan);if(Math.abs(diff)<1)return 'on plan';return diff>0?`${reportMoney(diff)} over`:`${reportMoney(Math.abs(diff))} under`}
 // The percentage sits immediately after the amount it is measured against, so each
 // line names its own denominator. Surplus is measured against THP: its plan can be
 // negative, and a ratio over a negative denominator means nothing.
@@ -522,148 +446,15 @@ function budgetPct(value,base,basis){
 }
 // Joins only the parts that have something to say, so an absent plan leaves no stray separator.
 function subParts(...parts){return parts.filter(Boolean).join(' · ')}
-function budgetKpiHtml(data){const showPlan=data.comparison,over=data.cashOutflow>data.thp;const sinkPct=budgetPct(data.sinking.setasideTotal,data.thp,'THP'),surplusPct=budgetPct(data.postInvestmentSurplusActual,data.thp,'THP');return `<div class="grid grid-4 mobile-kpi-grid">${metric('Consumption',compact(data.consumption),showPlan?subParts(`Plan ${compact(data.consumptionPlan)}`,budgetPct(data.consumption,data.consumptionPlan,''),planDeltaText(data.consumption,data.consumptionPlan)):'Actual consumption only','neg')}${metric('Total Cash Outflow',compact(data.cashOutflow),subParts(`THP ${compact(data.thp)}`,budgetPct(data.cashOutflow,data.thp,''),over?'<strong class="neg">OVER</strong>':'<strong class="pos">OK</strong>'),over?'neg':'')}${metric('Sinking Set-Aside',compact(data.sinking.setasideTotal),subParts(sinkPct,'envelope allocation, not consumption'),'blue')}${metric('Post-Investment Surplus',compact(data.postInvestmentSurplusActual),subParts('Actual basis',surplusPct,showPlan?`Plan ${compact(data.postInvestmentSurplusPlan)}`:'includes sinking set-aside'),data.postInvestmentSurplusActual>=0?'pos':'neg')}</div>`}
-function envelopeWatchHtml(data){const ids=['cash_withdrawal','credit_card'];const cards=ids.map(id=>{const plan=planAmount(data.month,'expenses',id),actual=data.byCategory[id]?.cashOutflow||0,over=data.comparison&&plan>0&&actual>plan,used=plan?actual/plan*100:0;return `<div class="card envelope-watch"><div class="card-head"><div><h3>${esc(displayCat(id))}</h3><p>${data.comparison?`Envelope ${compact(plan)}`:'Envelope available from Oct 2026'}</p></div>${data.comparison?flagBadge(over):'<span class="basis calculated">Actual</span>'}</div><div class="row"><div class="row-label">Actual cash outflow</div><div class="row-val ${over?'neg':''}">${compact(actual)}</div></div>${data.comparison?`<div class="bar-track"><div class="bar-fill ${over?'bad':'ok'}" style="width:${Math.min(100,used)}%"></div></div><div class="row-sub">${S.masked?'••••':used.toFixed(1)+'%'} used</div>`:''}</div>`}).join('');return `<div class="grid grid-2">${cards}</div>`}
-function costCentreBreakdownHtml(data){const showPlan=data.comparison;return `<div class="cost-centre-grid">${data.centreList.map(c=>{const over=showPlan&&c.plan>0&&c.consumption>c.plan,variance=c.plan-c.consumption;const cats=Object.values(c.categories).filter(x=>x.actual||x.cashOutflow||x.plan||x.cashPlan).sort((a,b)=>(b.cashOutflow||b.actual+b.plan)-(a.cashOutflow||a.actual+a.plan));return `<details class="cost-centre-card card" open><summary><span>${esc(c.label)}</span><strong>${compact(c.consumption||c.cashOutflow)}</strong></summary><div class="cost-centre-bar"><span style="width:${Math.min(100,Math.max(0,c.plan?n(c.consumption)/n(c.plan)*100:100))}%;background:${over?'var(--neg)':'var(--accent)'}"></span></div><div class="row-sub">Consumption ${compact(c.consumption)} · Cash outflow ${compact(c.cashOutflow)}${showPlan?` · Plan ${compact(c.plan)}`:''} ${over?'<span class="neg">OVER</span>':''}</div>${cats.map(x=>`<div class="row"><div class="row-label">${esc(x.label)}<div class="row-sub">${x.consumption?'Consumption':'Cash outflow / non-consumption'}</div></div><div class="row-val">${compact(x.cashOutflow||x.actual)}${showPlan&&x.plan?`<div class="row-sub ${x.actual>x.plan?'neg':'pos'}">${x.actual>x.plan?compact(x.actual-x.plan)+' over':compact(x.plan-x.actual)+' left'}</div>`:''}</div></div>`).join('')}</details>`}).join('')||'<div class="card empty">No cost-centre spending recorded.</div>'}</div>`}
-function sinkingFundPanelHtml(month){const s=sinkingFundData(month);if(!s.funds.length)return '';return `<div class="sinking-grid">${s.funds.map(f=>`<div class="card sinking-card"><div class="card-head"><div><h3>${esc(f.label)}</h3><p>Set-aside is not consumption; only draws are spending.</p></div></div><div class="grid grid-2"><div class="mini-stat"><div class="label">Balance</div><div class="value">${compact(f.closing)}</div></div><div class="mini-stat"><div class="label">This month set-aside</div><div class="value">${compact(f.setaside)}</div></div></div><div class="row"><div class="row-label">This month draw</div><div class="row-val ${f.draw<0?'neg':''}">${f.draw?compact(Math.abs(f.draw)):'—'}</div></div><div class="row"><div class="row-label">Next expected draw</div><div class="row-val">${f.nextDraw?`${monthLabel(f.nextDraw.month)}<div class="row-sub">${compact(f.nextDraw.amount)}</div>`:'—'}</div></div></div>`).join('')}</div>`}
+function budgetKpiHtml(data){const showPlan=data.comparison,over=data.cashOutflow>data.thp;const surplusPct=budgetPct(data.postInvestmentSurplusActual,data.thp,'THP');return `<div class="grid grid-4 mobile-kpi-grid">${metric('Consumption',compact(data.consumption),showPlan?subParts(`Plan ${compact(data.consumptionPlan)}`,budgetPct(data.consumption,data.consumptionPlan,''),planDeltaText(data.consumption,data.consumptionPlan)):'Actual consumption only','neg')}${metric('Total Cash Outflow',compact(data.cashOutflow),subParts(`THP ${compact(data.thp)}`,budgetPct(data.cashOutflow,data.thp,''),over?'<strong class="neg">OVER</strong>':'<strong class="pos">OK</strong>'),over?'neg':'')}${metric('Post-Investment Surplus',compact(data.postInvestmentSurplusActual),subParts('Actual basis',surplusPct,showPlan?`Plan ${compact(data.postInvestmentSurplusPlan)}`:''),data.postInvestmentSurplusActual>=0?'pos':'neg')}</div>`}
 function forecastSeries(){const months=(S.data?.monthlyPlan||[]).map(r=>r.reporting_month).filter(Boolean);const start=latestClosed(),fMonths=[...new Set(months.filter(m=>m>start))].sort();let base=snapshotTotal(start),updated=base;const baseline=[],current=[];fMonths.forEach(m=>{const regularIncome=planCashIncome(m),regularExpense=plannedExpenseBaseline(m),valuationReturn=plannedValuationReturnFor(m);base+=regularIncome-regularExpense+valuationReturn;const f=monthlyForecast(m);updated+=f.income-f.expense+f.valuationReturn;baseline.push({month:m,value:base});current.push({month:m,value:updated});});return{start,baseline,current}}
 function groupLabelFor(id){if(id==='__receivables__')return 'Receivables';const m=maps(),a=m.accounts[key(id)],i=m.instruments[key(id)];const raw=key(i?.asset_group||a?.account_type||'other');if(raw==='gold'||raw==='market')return 'Market / Valuation Assets';if(raw==='cash')return 'Liquid Cash';return String(i?.asset_group||a?.account_type||'Other').replace(/_/g,' ').replace(/\b\w/g,c=>c.toUpperCase())}
 function forecastValue(month,series='current'){const f=forecastSeries();if(month<=f.start)return snapshotTotal(month);const row=f[series].find(x=>x.month===month);return row?row.value:totalForMonth(month)}
-function displayTotalForMonth(month){return month>latestClosed()?forecastValue(month,'current'):snapshotTotal(month)}
 function projectedHoldingRows(month){const rows=estimateHoldingRows(month).map(r=>({...r}));if(month<=latestClosed())return rows;const delta=forecastValue(month,'current')-rows.reduce((s,r)=>s+n(r.amount),0);if(Math.abs(delta)>0.5){const cash=rows.find(r=>{const a=maps().accounts[key(r.instrument_id)];return a&&bool(a.include_in_liquid_cash)&&bool(a.include_in_quick_sum)})||rows.find(r=>{const a=maps().accounts[key(r.instrument_id)];return a&&bool(a.include_in_liquid_cash)});if(cash){cash.amount=n(cash.amount)+delta;cash.value_basis='updated_forecast_cash_adjustment'}else rows.push({instrument_id:'__forecast_adjustment__',amount:delta,value_basis:'updated_forecast_cash_adjustment'});}return rows}
-function actualQuickSumScopeIds(){
-  const m=maps();
-  const explicit=new Set(['bni_saving','bni_life_goals','bni_deposito','bni_sbn','sbn_existing','sr025','bni_rd','bni_reksa_dana']);
-  Object.values(m.accounts).forEach(a=>{
-    const id=key(a.account_id),name=key(a.display_name);
-    if(explicit.has(id)||(name.includes('bni')&&!name.includes('bsi')))explicit.add(id);
-  });
-  Object.values(m.instruments).forEach(i=>{
-    const id=key(i.instrument_id),name=key(i.display_name);
-    if(explicit.has(id)||name.includes('bni')||name.includes('sbn existing')||name.includes('sr025'))explicit.add(id);
-  });
-  return [...explicit];
-}
-function periodSortKey(month){return month==='OPENING'?'0000-00':String(month||'')}
-function quickSumValuationOnOrBefore(instrumentId,month,valueType){
-  const periods=[...new Set((S.data?.assetValuations||[])
-    .filter(v=>key(v.instrument_id)===key(instrumentId)&&key(v.value_type)===key(valueType)&&(v.reporting_month==='OPENING'||v.reporting_month<=month))
-    .map(v=>v.reporting_month))]
-    .sort((a,b)=>periodSortKey(a).localeCompare(periodSortKey(b)));
-  const p=periods.at(-1);
-  return p?activeValuation(instrumentId,p,valueType):null;
-}
-function actualQuickSumRows(month){
-  const m=maps();
-  const snapMonths=closedMonths().filter(x=>x<=month);
-  const anchor=snapMonths.at(-1)||'OPENING';
-  const baseRows=rowsAt(anchor).filter(r=>key(r.instrument_id)!=='__receivables__');
-  const baseBy=Object.fromEntries(baseRows.map(r=>[key(r.instrument_id),r]));
-  const liquid=monthlyLiquidBalances(month);
-  return actualQuickSumScopeIds().map(id=>{
-    const acc=m.accounts[id],inst=m.instruments[id],base=baseBy[id];
-    if(!acc&&!inst&&!base)return null;
-    let amount=n(base?.amount),basis=base?.value_basis||'latest_snapshot_basis',anchorMonth=anchor;
-    if(acc){
-      if(bool(acc.include_in_liquid_cash)&&liquid[id]){amount=n(liquid[id].amount);basis='calculated_cash';anchorMonth=liquid[id].anchor||anchor;}
-      return {instrument_id:id,amount,value_basis:basis,anchor_month:anchorMonth};
-    }
-    if(inst){
-      const method=key(inst.valuation_method),type=method==='manual_gold_gross_with_financing'?'gross_buyback_value':'market_value';
-      const val=quickSumValuationOnOrBefore(inst.instrument_id,month,type);
-      let from=anchor;
-      if(val){
-        amount=n(val.amount);
-        basis=key(val.status)==='confirmed'?'confirmed_valuation':'provisional_valuation';
-        from=val.reporting_month==='OPENING'?'OPENING':val.reporting_month;
-      }
-      const actualContribution=(S.data?.transactions||[]).filter(t=>{
-        const rm=String(t.reporting_month||'');
-        return key(t.transaction_type)==='investment'&&key(t.instrument_id)===id&&periodSortKey(rm)>periodSortKey(from)&&periodSortKey(rm)<=periodSortKey(month);
-      }).reduce((sum,t)=>sum+n(t.amount),0);
-      const actualReallocation=reallocationDeltaBetween(from,month,id),actualAfter=actualContribution+actualReallocation;
-      if(actualAfter){amount+=actualAfter;basis=basis==='latest_snapshot_basis'?'actual_activity_from_snapshot':`${basis}_plus_actual_activity`;}
-      return {instrument_id:id,amount,value_basis:basis,anchor_month:from};
-    }
-    return null;
-  }).filter(r=>r&&Math.abs(n(r.amount))>0.000001);
-}
-function actualQuickSumTotal(month){return actualQuickSumRows(month).reduce((s,r)=>s+n(r.amount),0)}
 
-function actualDashboardAllocationRows(month){
-  const m=maps();
-  const snapMonths=closedMonths().filter(x=>x<=month);
-  const anchor=snapMonths.at(-1)||'OPENING';
-  const baseRows=rowsAt(anchor).filter(r=>key(r.instrument_id)!=='__receivables__');
-  const baseBy=Object.fromEntries(baseRows.map(r=>[key(r.instrument_id),r]));
-  const ids=new Set(baseRows.map(r=>key(r.instrument_id)));
-  Object.values(m.accounts).forEach(a=>{if(bool(a.include_in_liquid_cash))ids.add(key(a.account_id));});
-  Object.values(m.instruments).forEach(i=>{if(bool(i.include_in_total_portfolio))ids.add(key(i.instrument_id));});
-  const liquid=monthlyLiquidBalances(month);
-  const rows=[...ids].map(id=>{
-    const acc=m.accounts[id],inst=m.instruments[id],base=baseBy[id];
-    if(!acc&&!inst&&!base)return null;
-    let amount=n(base?.amount),basis=base?.value_basis||'latest_snapshot_basis',from=anchor;
-    if(acc){
-      if(bool(acc.include_in_liquid_cash)&&liquid[id]){amount=n(liquid[id].amount);basis='calculated_cash';from=liquid[id].anchor||anchor;}
-      return {instrument_id:id,amount,value_basis:basis,anchor_month:from};
-    }
-    if(inst){
-      const method=key(inst.valuation_method),type=method==='manual_gold_gross_with_financing'?'gross_buyback_value':'market_value';
-      if(['manual_market_value_confirmable','manual_market_value','manual_gold_gross_with_financing'].includes(method)){
-        const val=quickSumValuationOnOrBefore(inst.instrument_id,month,type);
-        if(val){
-          amount=n(val.amount);
-          basis=key(val.status)==='confirmed'?'confirmed_valuation':'provisional_valuation';
-          from=val.reporting_month==='OPENING'?'OPENING':val.reporting_month;
-        }
-      }
-      const actualContribution=(S.data?.transactions||[]).filter(t=>{
-        const rm=String(t.reporting_month||'');
-        return key(t.transaction_type)==='investment'&&key(t.instrument_id)===id&&periodSortKey(rm)>periodSortKey(from)&&periodSortKey(rm)<=periodSortKey(month);
-      }).reduce((sum,t)=>sum+n(t.amount),0);
-      const actualReallocation=reallocationDeltaBetween(from,month,id),actualAfter=actualContribution+actualReallocation;
-      if(actualAfter){amount+=actualAfter;basis=basis==='latest_snapshot_basis'?'actual_activity_from_snapshot':`${basis}_plus_actual_activity`;}
-      return {instrument_id:id,amount,value_basis:basis,anchor_month:from};
-    }
-    return null;
-  }).filter(r=>r&&Math.abs(n(r.amount))>0.000001);
-  const recTotal=outstandingReceivables(month).reduce((s,r)=>s+n(r.outstanding),0);
-  if(recTotal>0)rows.push({instrument_id:'__receivables__',amount:recTotal,value_basis:'outstanding_receivable',status:'calculated'});
-  return rows;
-}
 
-function quickSumDetailRows(month){
-  const rows=actualQuickSumRows(month).map(r=>({
-    id:key(r.instrument_id),
-    label:maps().accounts[key(r.instrument_id)]?.display_name||maps().instruments[key(r.instrument_id)]?.display_name||r.instrument_id,
-    amount:n(r.amount),
-    basis:r.value_basis||''
-  }));
-  const scope=actualQuickSumScopeIds();
-  scope.forEach(id=>{
-    if(rows.some(r=>r.id===id))return;
-    const label=maps().accounts[id]?.display_name||maps().instruments[id]?.display_name;
-    if(label)rows.push({id,label,amount:0,basis:'not_held_or_zero'});
-  });
-  const preferred=['bni_saving','bni_lifegoals','bni_life_goals','bni_deposito','bni_sbn','sbn_existing','sr025','bni_rd','bni_reksa_dana'];
-  const rank=id=>{const idx=preferred.indexOf(id);return idx>=0?idx:99};
-  return rows.filter(r=>['bni_saving','bni_lifegoals','bni_life_goals','bni_deposito','bni_sbn','sbn_existing','sr025','bni_rd','bni_reksa_dana'].includes(r.id)||Math.abs(r.amount)>0.000001)
-    .sort((a,b)=>rank(a.id)-rank(b.id)||String(a.label).localeCompare(String(b.label)));
-}
-function renderQuickSumDetail(month,total){
-  const rows=quickSumDetailRows(month);
-  const rowHtml=rows.map(r=>{
-    const share=S.masked?'••':(total?n(r.amount)/total*100:0).toFixed(1)+'%';
-    return `<div class="row quick-sum-row"><div class="row-label">${esc(r.label)}</div><div class="row-val">${money(r.amount)}<div class="row-sub">${share}</div></div></div>`;
-  }).join('');
-  return `<details class="quick-sum-detail"><summary><span>Show calculation</span></summary><div class="quick-sum-list">${rowHtml}<div class="row quick-sum-row total"><div class="row-label">Total</div><div class="row-val">${money(total)}<div class="row-sub">${S.masked?'••':'100.0%'}</div></div></div></div></details>`;
-}
 
-function allocationForRows(rows){const out={};rows.forEach(r=>{const g=groupLabelFor(r.instrument_id);out[g]=(out[g]||0)+n(r.amount)});return out}
-function actualNetFlow(month){const f=monthlyForecast(month);return f.actualNet}
 function ytdStartValue(year){const jan=`${year}-01`;const previous=[...closedMonths()].filter(m=>m<jan).at(-1);return previous?snapshotTotal(previous):snapshotTotal('OPENING')}
-function monthlyGroupTotals(month){const out={};estimateHoldingRows(month).forEach(r=>{const g=groupLabelFor(r.instrument_id);out[g]=(out[g]||0)+n(r.amount)});return out}
 
 function investmentEarningsYtd(year){const vals=S.data?.assetValuations||[], trans=S.data?.transactions||[];let total=trans.filter(t=>String(t.reporting_month).startsWith(year)&&key(t.transaction_type)==='income'&&bool(maps().categories[key(t.category_id)]?.include_in_investment_earnings)).reduce((s,t)=>s+n(t.amount),0);Object.values(maps().instruments).filter(i=>key(i.valuation_method)==='manual_market_value_confirmable').forEach(i=>{const months=[...new Set(vals.filter(v=>key(v.instrument_id)===key(i.instrument_id)&&String(v.reporting_month).startsWith(year)&&key(v.value_type)==='market_value').map(v=>v.reporting_month))].sort();months.forEach(m=>{const end=activeValuation(i.instrument_id,m,'market_value');const prevM=m===`${year}-01`?'OPENING':months[months.indexOf(m)-1];const prev=prevM==='OPENING'?activeValuation(i.instrument_id,'OPENING','market_value'):activeValuation(i.instrument_id,prevM,'market_value');if(end&&prev){const contrib=trans.filter(t=>t.reporting_month===m&&key(t.transaction_type)==='investment'&&key(t.instrument_id)===key(i.instrument_id)).reduce((s,t)=>s+n(t.amount),0),realloc=actualReallocationDelta(m,i.instrument_id);total+=n(end.amount)-n(prev.amount)-contrib-realloc;}})});return total}
 function canConfirmMonth(month){const required=Object.values(maps().instruments).filter(i=>bool(i.required_for_month_close));return readyToClose(month)&&required.every(i=>{const method=key(i.valuation_method);if(method==='manual_market_value_confirmable')return !!activeValuation(i.instrument_id,month,'market_value')&&key(activeValuation(i.instrument_id,month,'market_value').status)==='confirmed';if(method==='manual_gold_gross_with_financing')return !!activeValuation(i.instrument_id,month,'outstanding_financing')&&key(activeValuation(i.instrument_id,month,'outstanding_financing').status)==='confirmed';return true})}
@@ -671,36 +462,34 @@ function readyToClose(month){const liquid=Object.values(maps().accounts).filter(
 function renderPublic(){destroyCharts();$('publicShell').innerHTML=`<div class="public-screen"><div class="public-card"><div class="brand-panel"><h1>Port<span class="brand-accent">OS</span></h1><p>Connect your authorised private data source to load your portfolio dashboard.</p></div><form class="setup-form" id="connectForm"><div class="field"><label>Apps Script Web App URL</label><input name="endpoint" required autocomplete="off" placeholder="Paste your v13 Apps Script deployment URL"></div><div class="field"><label>Secret Token</label><input name="token" required type="password" placeholder="Stored only on this authorised device"></div><div class="field"><label>Create Local PIN (4–6 digits)</label><input name="pin" required type="password" pattern="[0-9]{4,6}" inputmode="numeric"></div><div class="field"><label>Confirm PIN</label><input name="pin2" required type="password" pattern="[0-9]{4,6}" inputmode="numeric"></div><button class="btn btn-primary wide" type="submit">Connect Securely</button><p class="hint">No personal accounts, categories, balances or assumptions are stored in this public application source.</p></form></div></div>`;$('app').classList.add('hidden');q('#connectForm').onsubmit=connectFirstUse}
 async function connectFirstUse(e){e.preventDefault();const f=new FormData(e.target),endpoint=String(f.get('endpoint')).trim(),tok=String(f.get('token')).trim(),pin=String(f.get('pin')).trim();if(pin!==String(f.get('pin2')).trim())return toast('PIN confirmation does not match.');if(!/^\d{4,6}$/.test(pin))return toast('Use a 4–6 digit PIN.');localStorage.setItem(K.endpoint,endpoint);localStorage.setItem(K.token,tok);try{const d=await post('getAll');saveCache(d);await setPin(pin);S.month=currentAnalysisMonth();renderApp();toast('Device connected and locally protected.')}catch(err){localStorage.removeItem(K.endpoint);localStorage.removeItem(K.token);toast(err.message)}}
 function renderLock(){destroyCharts();$('app').classList.add('hidden');$('publicShell').innerHTML='';$('lockHost').innerHTML=`<div class="lock-screen"><div class="lock-card"><div class="brand-panel"><h1>Port<span class="brand-accent">OS</span></h1><p>Private data on this device is locked</p></div><form class="lock-form" id="unlockForm"><div class="field"><label>Enter PIN</label><input name="pin" class="pin-input" maxlength="6" inputmode="numeric" type="password" required autofocus></div><button class="btn btn-primary wide">Unlock</button><div class="form-actions"><button type="button" class="btn btn-ghost" id="forgetDevice">Disconnect device</button></div></form></div></div>`;q('#unlockForm').onsubmit=async e=>{e.preventDefault();const pin=new FormData(e.target).get('pin');if(await verifyPin(String(pin))){unlock();S.data=getCache();if(!S.data){await syncData(false);S.data=getCache()}S.month=S.month||currentAnalysisMonth();renderApp();backgroundSync(true)}else toast('Incorrect PIN.')};q('#forgetDevice').onclick=()=>confirmClearLocal()}
-function navigateToPage(page){resetCardView();S.report=null;showPage(page)}
-function renderApp(){applyTheme();if(!S.data){renderPublic();return}if(!isUnlocked()){renderLock();return}$('publicShell').innerHTML='';$('lockHost').innerHTML='';$('app').classList.remove('hidden');renderNav();renderTopbar();renderPage();$('fab').classList.toggle('hidden',!!S.report);$('fab').innerHTML=uiIcon('plus');$('fab').onclick=()=>openTransactionMenu()}
+function navigateToPage(page){resetCardView();showPage(page)}
+function renderApp(){applyTheme();if(!S.data){renderPublic();return}if(!isUnlocked()){renderLock();return}$('publicShell').innerHTML='';$('lockHost').innerHTML='';$('app').classList.remove('hidden');renderNav();renderTopbar();renderPage();$('fab').classList.remove('hidden');$('fab').innerHTML=uiIcon('plus');$('fab').onclick=()=>openTransactionMenu()}
 function renderNav(){
   const button=(id,icon,label,active)=>`<button class="nav-btn ${active?'active':''}" data-page="${id}" ${active?'aria-current="page"':''}>${icon?`<span class="nav-icon">${uiIcon(icon)}</span>`:''}<span>${label}</span></button>`;
-  const tab=currentTab(),shown=S.report?'report':S.cardView&&S.cardView.type!=='cash'?'cards':S.page;
+  const tab=currentTab(),shown=S.cardView&&S.cardView.type!=='cash'?'cards':S.page;
   $('mobileNav').innerHTML=HOME_TABS.map(([id,icon,label])=>button(id,icon,label,tab===id)).join('');
   $('sidebar').innerHTML=sideMenuHtml((id,label)=>button(id,'',label,shown===id),shown);bindSideMenu();
-  qa('[data-page]').forEach(b=>b.onclick=()=>b.dataset.page==='report'?openReportFromMenu():navigateToPage(b.dataset.page));
+  qa('[data-page]').forEach(b=>b.onclick=()=>navigateToPage(b.dataset.page));
 }
-function renderTopbar(){const title=S.report?'Monthly Report':cardViewTitle()||pageTitle(S.page),steps=(S.cardStack||[]).length,back=!S.report&&(steps||!HOME_TABS.some(t=>t[0]===S.page))?`<button type="button" class="icon-btn topbar-back ${steps?'':'topbar-back-menu'}" id="backBtn" title="Back" aria-label="Back">${uiIcon('chevronLeft')}</button>`:'',hasMonth=!S.report&&(!S.cardView||S.cardView.type==='cash')&&MONTH_PAGES.includes(S.page),monthTools=hasMonth?`<div class="topbar-month">${monthNavigator()}</div>`:'';$('topbar').innerHTML=`<div class="topbar-context">${back}<div class="mobile-page-label" title="${esc(title)}" aria-label="${esc(title)}">${esc(title)}</div><div class="topbar-title"><h1>${esc(title)}</h1><p>${S.report?`${monthLabel(S.report.month)} · Read-only preview`:(S.data?.lastSync?`Synced ${syncTimeLabel(S.data.lastSync)}`:'Private data loaded')}</p></div>${monthTools}</div><div class="header-actions">${S.report?'':`<button class="btn btn-primary desktop-record" id="desktopRecord">${uiIcon('plus')} Record activity</button>`}<button class="icon-btn" title="${S.masked?'Show':'Hide'} values" aria-label="${S.masked?'Show':'Hide'} values" id="maskBtn">${uiIcon(S.masked?'eyeOff':'eye')}</button><button class="icon-btn sync-control ${S.syncing?'syncing':''}" title="Sync" aria-label="Sync" id="syncBtn" data-sync-control aria-busy="${S.syncing?'true':'false'}"><span class="sync-glyph">${uiIcon('sync')}</span></button><button class="icon-btn" title="Lock" aria-label="Lock" id="lockBtn">${uiIcon('lock')}</button></div>`;if($('backBtn'))$('backBtn').onclick=goBack;if($('desktopRecord'))$('desktopRecord').onclick=openTransactionMenu;if($('maskBtn'))$('maskBtn').onclick=()=>{S.masked=!S.masked;localStorage.setItem(K.mask,S.masked?'1':'0');renderApp()};if($('syncBtn')){$('syncBtn').onclick=()=>syncData(true);$('syncBtn').disabled=S.syncing}if($('lockBtn'))$('lockBtn').onclick=lock}
+function renderTopbar(){const title=cardViewTitle()||pageTitle(S.page),steps=(S.cardStack||[]).length,back=steps||!HOME_TABS.some(t=>t[0]===S.page)?`<button type="button" class="icon-btn topbar-back ${steps?'':'topbar-back-menu'}" id="backBtn" title="Back" aria-label="Back">${uiIcon('chevronLeft')}</button>`:'',hasMonth=(!S.cardView||S.cardView.type==='cash')&&MONTH_PAGES.includes(S.page),monthTools=hasMonth?`<div class="topbar-month">${monthNavigator()}</div>`:'';$('topbar').innerHTML=`<div class="topbar-context">${back}<div class="mobile-page-label" title="${esc(title)}" aria-label="${esc(title)}">${esc(title)}</div><div class="topbar-title"><h1>${esc(title)}</h1><p>${S.data?.lastSync?`Synced ${syncTimeLabel(S.data.lastSync)}`:'Private data loaded'}</p></div>${monthTools}</div><div class="header-actions"><button class="btn btn-primary desktop-record" id="desktopRecord">${uiIcon('plus')} Record activity</button><button class="icon-btn" title="${S.masked?'Show':'Hide'} values" aria-label="${S.masked?'Show':'Hide'} values" id="maskBtn">${uiIcon(S.masked?'eyeOff':'eye')}</button><button class="icon-btn sync-control ${S.syncing?'syncing':''}" title="Sync" aria-label="Sync" id="syncBtn" data-sync-control aria-busy="${S.syncing?'true':'false'}"><span class="sync-glyph">${uiIcon('sync')}</span></button><button class="icon-btn" title="Lock" aria-label="Lock" id="lockBtn">${uiIcon('lock')}</button></div>`;if($('backBtn'))$('backBtn').onclick=goBack;if($('desktopRecord'))$('desktopRecord').onclick=openTransactionMenu;if($('maskBtn'))$('maskBtn').onclick=()=>{S.masked=!S.masked;localStorage.setItem(K.mask,S.masked?'1':'0');renderApp()};if($('syncBtn')){$('syncBtn').onclick=()=>syncData(true);$('syncBtn').disabled=S.syncing}if($('lockBtn'))$('lockBtn').onclick=lock}
 function planScenarioControlHtml(){const scenario=currentPlanScenario();return `<div class="plan-scenario-block"><div class="plan-scenario-label">Projection scenario</div><div class="plan-scenario-toggle segmented glass" role="group" aria-label="Projection scenario"><button class="small-btn ${scenario==='base'?'primary':''}" data-plan-scenario="base">Base plan</button><button class="small-btn ${scenario==='guaranteed_only'?'primary':''}" data-plan-scenario="guaranteed_only">Guaranteed income only</button></div><div class="plan-scenario-help">Base includes all planned income streams. Guaranteed only excludes variable compensation from projections.</div></div>`}
 function scenarioBannerHtml(){return currentPlanScenario()==='base'?'':`<div class="scenario-banner"><span><strong>Scenario: guaranteed income only</strong> — variable compensation excluded from all projections.</span><button class="small-btn" id="resetPlanScenario">Reset to base plan</button></div>`}
 function setPlanScenario(value){S.planScenario=value==='guaranteed_only'?'guaranteed_only':'base';renderPage()}
 function bindPlanScenarioControl(){qa('[data-plan-scenario]').forEach(b=>b.onclick=()=>setPlanScenario(b.dataset.planScenario))}
-function applyScenarioBanner(){if(S.cardView||!['home','dashboard','monthly','portfolio','deploy'].includes(S.page))return;const html=scenarioBannerHtml();if(!html)return;$('page').insertAdjacentHTML('afterbegin',html);if($('resetPlanScenario'))$('resetPlanScenario').onclick=()=>setPlanScenario('base')}
+function applyScenarioBanner(){if(S.cardView||!['home','monthly','portfolio'].includes(S.page))return;const html=scenarioBannerHtml();if(!html)return;$('page').insertAdjacentHTML('afterbegin',html);if($('resetPlanScenario'))$('resetPlanScenario').onclick=()=>setPlanScenario('base')}
 function renderPage(){
   destroyCharts();
-  const look=`page ${S.report?'report-open':'look'} page-${S.cardView?'card':S.page}`;
+  const look=`page look page-${S.cardView?'card':S.page}`;
   if($('page').className!==look){$('page').className=look;applyTheme()}
-  if(S.report){renderMonthlyReport();return}
   if(S.cardView){renderCardView();if(S.cardView&&wideScreen.matches)deskCardView();return}
-  ((wideScreen.matches&&deskPages()[S.page])||{home:renderHome,transactions:renderTransactions,all:renderAll,budgets:renderBudgets,cash:renderCash,investments:renderInvestments,dashboard:renderDashboard,portfolio:renderPortfolio,monthly:renderMonthly,settings:renderSettings,owed:renderOwed,deploy:renderDeploy,analysis:renderAnalysis}[S.page]||renderHome)();
+  ((wideScreen.matches&&deskPages()[S.page])||{home:renderHome,transactions:renderTransactions,all:renderAll,budgets:renderBudgets,investments:renderInvestments,portfolio:renderPortfolio,monthly:renderMonthly,settings:renderSettings,owed:renderOwed,update:renderUpdate}[S.page]||renderHome)();
   applyScenarioBanner();
 }
 function metric(label,value,sub,cls=''){return `<div class="card metric"><div class="metric-label">${esc(label)}</div><div class="metric-value ${cls}">${value}</div><div class="metric-sub">${sub||''}</div></div>`}
-function dashboardAlertHtml(month){const alerts=[...dashboardAlerts(month),...dashboardInstitutionSummaryData(month).alerts];return alerts.length?`<div class="dashboard-alerts">${alerts.map(a=>`<div class="alert ${a.level}">${uiIcon('alert')}<span>${esc(a.text)}</span></div>`).join('')}</div>`:''}
+function dashboardAlertHtml(month){const alerts=[...dashboardAlerts(month),...dashboardInstitutionSummaryData(month).alerts];return alerts.length?`<div class="dashboard-alerts">${alerts.map(a=>a.open?`<button type="button" class="alert ${a.level} alert-open" data-open="${a.open}">${uiIcon('alert')}<span>${esc(a.text)}</span>${uiIcon('chevronRight')}</button>`:`<div class="alert ${a.level}">${uiIcon('alert')}<span>${esc(a.text)}</span></div>`).join('')}</div>`:''}
 function privateNumberSetting(name){const raw=settings()?.[name];if(raw===undefined||raw===null||String(raw).trim()==='')return null;const value=Number(String(raw).replace(/,/g,''));return Number.isFinite(value)?value:null}
-function plannedSinkingReserveFor(month){const current=sinkingFundData(month);if(current.funds.length)return current.closingTotal;const next=allMonths().filter(m=>m>month).sort()[0];if(!next)return 0;return planRows(next,'sinking').filter(r=>key(r.plan_classification).includes('opening')).reduce((sum,r)=>sum+Math.max(0,n(r.planned_amount)),0)}
-function availableToDeployData(month){const liquid=balancesForMonth(month),bniId=key(accountIdByName('BNI Saving'))||'bni_saving',bni=liquid[bniId]||{amount:0,anchor:'',confirmed:false},reserve=privateNumberSetting('emergency_reserve_target'),sinking=plannedSinkingReserveFor(month);return{bniId,bni,reserve,sinking,available:reserve===null?null:bni.amount-reserve-sinking,basis:'Planned basis'}}
-function availableToDeployHtml(month){const d=availableToDeployData(month),configured=d.reserve!==null,value=configured?compact(d.available):'—';return `<div class="card available-deploy-card"><div class="card-head"><div><p>BNI Saving after protected reserves</p></div><span class="badge ${configured?'prov':'warn'}">${configured?esc(d.basis):'Setup required'}</span></div><div class="available-deploy-value ${configured&&d.available<0?'neg':''}">${value}</div><div class="available-deploy-rows"><div class="row"><div class="row-label">BNI Saving<div class="row-sub">${d.bni.confirmed?'Reconciled for selected month':`Calculated from ${d.bni.anchor?monthLabel(d.bni.anchor):'available history'}`}</div></div><div class="row-val">${compact(d.bni.amount)}</div></div><div class="row"><div class="row-label">Emergency reserve target</div><div class="row-val">${configured?compact(d.reserve):'Not configured'}</div></div><div class="row"><div class="row-label">Sinking reserve<div class="row-sub">Planned closing / next opening balance</div></div><div class="row-val">${compact(d.sinking)}</div></div></div>${configured?'':`<div class="available-deploy-warning">Add an emergency reserve target in the Settings sheet to use this figure for deployment decisions.</div>`}</div>`}
+function availableToDeployData(month){const liquid=balancesForMonth(month),bniId=key(accountIdByName('BNI Saving'))||'bni_saving',bni=liquid[bniId]||{amount:0,anchor:'',confirmed:false},reserve=privateNumberSetting('emergency_reserve_target'),costs=plannedCostsAhead(month);return{bniId,bni,reserve,costs,available:reserve===null?null:bni.amount-reserve-costs.reduce((s,c)=>s+c.amount,0),basis:'Planned basis'}}
+function availableToDeployHtml(month){const d=availableToDeployData(month),configured=d.reserve!==null,value=configured?compact(d.available):'—';return `<div class="card available-deploy-card"><div class="card-head"><div><p>BNI Saving after your emergency reserve and planned costs</p></div><span class="badge ${configured?'prov':'warn'}">${configured?esc(d.basis):'Setup required'}</span></div><div class="available-deploy-value ${configured&&d.available<0?'neg':''}">${value}</div><div class="available-deploy-rows"><div class="row"><div class="row-label">BNI Saving<div class="row-sub">${d.bni.confirmed?'Reconciled for this month':`Calculated from ${d.bni.anchor?monthLabel(d.bni.anchor):'available history'}`}</div></div><div class="row-val">${compact(d.bni.amount)}</div></div><div class="row"><div class="row-label">Emergency reserve target</div><div class="row-val">${configured?compact(d.reserve):'Not configured'}</div></div>${d.costs.map(c=>`<div class="row"><div class="row-label">${esc(c.label)}, ${esc(monthLabel(c.month))}<div class="row-sub">Planned cost, held back until you pay it</div></div><div class="row-val">${compact(c.amount)}</div></div>`).join('')}</div>${configured?'':`<div class="available-deploy-warning">Add an emergency reserve target in the Settings sheet to use this figure for deployment decisions.</div>`}</div>`}
 function dashboardInstitutionName(raw){const v=key(raw);if(v==='bni')return 'BNI';if(v==='bpjs')return 'BPJS';if(v==='bri')return 'BRI';if(v==='bsi')return 'BSI';if(v==='mandiri')return 'Mandiri';return String(raw||'').trim()}
 function dashboardHoldingLabel(id){return maps().accounts[key(id)]?.display_name||maps().instruments[key(id)]?.display_name||id||'Unknown holding'}
 function dashboardObservedDateLabel(value){if(!value)return '';const raw=String(value),iso=raw.match(/^\d{4}-\d{2}-\d{2}/)?.[0],d=new Date(iso?`${iso}T00:00:00`:value);return Number.isNaN(d.getTime())?'':d.toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})}
@@ -717,13 +506,13 @@ function dashboardRecordedInvestmentRows(closed,month){
 function dashboardInstitutionSummaryData(month){
   const preferred=['BNI','BPJS','BRI','BSI','Mandiri','Cash'],groups=Object.fromEntries(preferred.map(name=>[name,{name,cashSubtotal:0,investmentSubtotal:0,subtotal:0,holdings:[]}])) ,alerts=[],liquid=monthlyLiquidBalances(month),accounts=Object.values(maps().accounts).filter(a=>bool(a.include_in_liquid_cash));
   let principalTotal=0;
-  accounts.forEach(a=>{const name=dashboardInstitutionName(a.institution),g=groups[name],id=key(a.account_id),live=liquid[id]||{amount:0,anchor:'',confirmed:false};if(!g){alerts.push({level:'warn',text:`Dashboard institution summary cannot map cash account ${a.display_name||a.account_id} to BNI, BPJS, BRI, BSI, Mandiri or Cash.`});return}const amount=n(live.amount);g.cashSubtotal+=amount;principalTotal+=amount;g.holdings.push({id,label:a.display_name||a.account_id,amount,kind:'cash',basis:dashboardCashBalanceBasis(id,month,live)})});
+  accounts.forEach(a=>{const name=dashboardInstitutionName(a.institution),g=groups[name],id=key(a.account_id),live=liquid[id]||{amount:0,anchor:'',confirmed:false};if(!g){alerts.push({level:'warn',text:`The list by institution cannot place cash account ${a.display_name||a.account_id} under BNI, BPJS, BRI, BSI, Mandiri or Cash.`});return}const amount=n(live.amount);g.cashSubtotal+=amount;principalTotal+=amount;g.holdings.push({id,label:a.display_name||a.account_id,amount,kind:'cash',basis:dashboardCashBalanceBasis(id,month,live)})});
   const closed=closedMonths().at(-1)||'';
   if(closed){dashboardRecordedInvestmentRows(closed,month).forEach(r=>{
     const id=key(r.instrument_id),inst=maps().instruments[id],amount=n(r.amount);
-    if(!inst){if(id==='__receivables__')return;if(Math.abs(amount)>0.000001)alerts.push({level:'warn',text:`${dashboardHoldingLabel(id)} (${compact(amount)}) has no institution mapping and is excluded from the Dashboard institution total.`});return}
+    if(!inst){if(id==='__receivables__')return;if(Math.abs(amount)>0.000001)alerts.push({level:'warn',text:`${dashboardHoldingLabel(id)} (${compact(amount)}) has no institution mapping and is left out of the total by institution.`});return}
     const name=dashboardInstitutionName(inst.institution),g=groups[name];
-    if(!g){if(Math.abs(amount)>0.000001)alerts.push({level:'warn',text:`Dashboard institution summary cannot map ${inst.display_name||inst.instrument_id} to BNI, BPJS, BRI, BSI, Mandiri or Cash.`});return}
+    if(!g){if(Math.abs(amount)>0.000001)alerts.push({level:'warn',text:`The list by institution cannot place ${inst.display_name||inst.instrument_id} under BNI, BPJS, BRI, BSI, Mandiri or Cash.`});return}
     if(Math.abs(amount)<=0.000001&&!r.recorded)return;
     const rec=reconciliationValueFor(id,month),shown=rec?rec.amount:amount;
     g.investmentSubtotal+=shown;principalTotal+=amount;
@@ -737,26 +526,6 @@ function dashboardHoldingBasis(h){
   const changed=h.kind==='investment'&&h.reconciled&&Math.abs(n(h.amount)-n(h.principal))>0.000001;
   return changed||h.stale?`market value ${esc(dashboardObservedDateLabel(h.observed)||monthLabel(h.marketMonth))}${h.stale?' (stale)':''} · principal ${compact(h.principal)}`:esc(h.basis);
 }
-function dashboardPortfolioSummaryHtml(month){
-  const data=dashboardInstitutionSummaryData(month),active=data.groups.filter(g=>Math.abs(n(g.subtotal))>0.000001||g.holdings.length>0),shares=active.filter(g=>n(g.subtotal)>0),grand=shares.reduce((t,g)=>t+n(g.subtotal),0),opacities=['.92','.62','.38','.24','.16','.10'];
-  const shareBar=shares.length?`<div class="share-bar" role="img" aria-label="Institution allocation">${shares.map((g,i)=>`<span style="width:${grand?Math.max(0,n(g.subtotal)/grand*100):0}%;background:rgba(255,255,255,${opacities[i%opacities.length]})" title="${esc(g.name)}"></span>`).join('')}</div>`:'';
-  // The list below the bar names each part, with the same color.
-  const share=g=>`<i class="share-key" aria-hidden="true" style="${shares.includes(g)?`background:rgba(255,255,255,${opacities[shares.indexOf(g)%opacities.length]})`:'visibility:hidden'}"></i>`;
-  const delta=Math.abs(data.unrealised)>0.000001?`<div class="hero-principal-line"><span>Principal basis ${compactUnit(data.principalTotal,'M')}</span><span class="${data.unrealised<0?'neg':'pos'}">unrealised ${S.masked?'Rp ••••••':`${data.unrealised<0?'−':'+'}${compact(Math.abs(data.unrealised))}`}</span></div>`:'';
-  const holdings=active.map(g=>`<details class="dashboard-institution-row"><summary><span class="dashboard-institution-summary-copy"><span class="dashboard-institution-name">${share(g)}${esc(g.name)}</span><small>${esc(g.basis)}</small></span><strong>${compact(g.subtotal)}</strong></summary><div class="dashboard-institution-holdings">${g.holdings.length?g.holdings.map(h=>{
-    const marketBasis=dashboardHoldingBasis(h);
-    const action=h.kind==='investment'&&tracksReconciliationValue(h.id)?`<div class="dashboard-market-action"><button type="button" class="small-btn" data-market-value="${esc(h.id)}" data-market-month="${esc(month)}">Update market value</button></div>`:'';
-    return `<div class="dashboard-holding-row"><span><span class="dashboard-holding-name">${esc(h.label)}</span><small>${marketBasis}</small></span><strong>${compact(h.amount)}</strong>${action}</div>`;
-  }).join(''):`<div class="dashboard-holding-empty">${data.closed?'No current holding':'No closed snapshot'}</div>`}</div></details>`).join('');
-  return `<div class="dashboard-portfolio"><div class="hero dashboard-portfolio-summary"><div class="metric-label">Total portfolio value</div><div class="dashboard-portfolio-value hero-value">${compact(data.total)}</div><div class="hero-sub"><span class="basis calculated">Cash live</span><span class="basis ${data.closed?'confirmed':'estimate'}">${data.closed?'Investments at market where available':'Investments awaiting snapshot'}</span></div>${delta}${shareBar}</div><div class="card institution-details"><div class="card-head"><div><h3>By institution</h3><p>Expand to see holdings</p></div></div><div class="dashboard-institution-list">${holdings}</div></div></div>`;
-}
-function dashboardCashPositionHtml(month){const liquid=monthlyLiquidBalances(month),ids=Object.values(maps().accounts).filter(a=>bool(a.include_in_liquid_cash)).sort((a,b)=>n(a.display_order)-n(b.display_order)||String(a.display_name).localeCompare(String(b.display_name))).map(a=>key(a.account_id));return `<div class="cash-position-grid">${ids.map(id=>{const v=liquid[id]||{amount:0,anchor:'',confirmed:false},basis=dashboardCashBalanceBasis(id,month,v);return `<div class="card cash-balance-card"><div class="cash-balance-label">${esc(displayAcc(id))}</div><div class="metric-value">${compact(v.amount)}</div><div class="cash-balance-status"><span class="basis ${v.confirmed?'confirmed':'calculated'}">${esc(basis.charAt(0).toUpperCase()+basis.slice(1))}</span></div></div>`}).join('')}</div>`}
-function dashboardCashOutflowHtml(data){const over=data.cashOutflow>data.thp,used=data.thp?data.cashOutflow/data.thp*100:0;return `<div class="card month-so-far-card"><div class="card-head"><div><p>Actual cash outflow against THP</p></div>${flagBadge(over)}</div><div class="month-so-far-main"><div><div class="metric-label">Cash outflow</div><div class="metric-value ${over?'neg':''}">${compact(data.cashOutflow)}</div></div><div class="month-so-far-thp"><span>THP</span><strong>${compact(data.thp)}</strong></div></div><div class="bar-track"><div class="bar-fill ${over?'bad':'ok'}" style="width:${Math.min(100,used)}%"></div></div><div class="metric-sub">${S.masked?'••••':used.toFixed(1)+'%'} of THP used</div></div>`}
-function dashboardRecentTransactionsHtml(month){const list=[...transactions(month)].sort((a,b)=>String(b.transaction_date).localeCompare(String(a.transaction_date))||String(b.created_timestamp).localeCompare(String(a.created_timestamp))).slice(0,10);let last='';const rows=list.map(t=>{const group=String(t.transaction_date||''),head=group!==last?`<div class="txn-date-group">${esc((()=>{if(!group)return 'Transaction date unavailable';const d=new Date(`${group}T00:00:00`);const label=Number.isNaN(d.getTime())?group:d.toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric'});return `Transaction · ${label}`})())}</div>`:'';last=group;return head+txHtml(t)}).join('');return `<div class="card txn-feed-card dashboard-txn-feed"><div class="dashboard-feed-head"><strong>Latest ${Math.min(10,list.length)}${list.length?' transactions':''}</strong><span>${esc(monthLabel(month))}</span></div><div class="txn-feed-list">${rows||'<div class="empty">No transactions recorded this month.</div>'}</div></div>`}
-function renderDashboard(){
-  const dashMonth=currentAnalysisMonth(),closed=latestClosed(),closedBadge=latestSnapshotBadge(closed),budget=budgetFrameworkData(dashMonth),summary=dashboardInstitutionSummaryData(dashMonth),year=String(dashMonth).slice(0,4)||String(new Date().getFullYear()),ytdBase=ytdStartValue(year),updatedYtd=summary.principalTotal-ytdBase,updatedYtdPct=ytdBase?updatedYtd/ytdBase*100:0,earned=investmentEarningsYtd(year),alerts=dashboardAlertHtml(dashMonth);
-  $('page').innerHTML=`<div class="page-header page-context"><div><p>Daily position · ${monthLabel(dashMonth)}</p></div><span class="basis ${closedBadge.cls==='ok'?'confirmed':closedBadge.cls==='warn'?'estimate':'calculated'}">${esc(closedBadge.text)}</span></div><div class="dashboard-daily">${dashboardPortfolioSummaryHtml(dashMonth)}<div class="dashboard-ytd-grid">${metric('Growth this year',compact(updatedYtd),`<strong class="${updatedYtd>=0?'pos':'neg'}">${pct(updatedYtdPct)}</strong> · Recorded to date`,updatedYtd>=0?'pos':'neg')}${metric('Investment earnings',compact(earned),'Actual / valuation-derived',earned>=0?'pos':'neg')}</div><div class="section-title dashboard-cash-title">Cash position <span>Balance checking</span></div>${dashboardCashPositionHtml(dashMonth)}${cardsDashboardHtml(dashMonth)}<div class="section-title dashboard-deploy-title">Available to deploy</div>${availableToDeployHtml(dashMonth)}<div class="section-title">This month so far <span>Cash outflow vs THP</span></div>${dashboardCashOutflowHtml(budget)}<div class="dashboard-envelope-wrap">${envelopeWatchHtml(budget)}</div>${alerts?`<div class="section-title dashboard-alert-title">Alerts <span>Items needing attention</span></div>${alerts}`:''}</div>`;qa('[data-market-value]').forEach(b=>b.onclick=()=>openMarketReconciliation(b.dataset.marketValue,b.dataset.marketMonth));bindCardOpen()
-}
 function bindDashboardRecent(){qa('[data-edit]').forEach(b=>b.onclick=()=>openEditTransaction(b.dataset.edit));qa('[data-delete]').forEach(b=>b.onclick=()=>deleteTransaction(b.dataset.delete,b));qa('[data-reimburse]').forEach(b=>b.onclick=()=>openReimbursement(b.dataset.reimburse))}
 
 
@@ -764,49 +533,8 @@ function monthHasEnded(month){return isPastMonth(month)}
 function snapshotStatus(month){const states=rawRowsAt(month).map(r=>key(r.status));return states.includes('confirmed_closed')?'confirmed_closed':states.includes('provisional_closed')?'provisional_closed':''}
 function snapshotBasisLabel(month){if(!month||month==='OPENING')return 'Opening baseline';const status=snapshotStatus(month);if(status==='confirmed_closed')return `${monthLabel(month)} actual`;if(status==='provisional_closed')return `${monthLabel(month)} provisional`;if(rawRowsAt(month).length)return `${monthLabel(month)} snapshot`;if(month>latestClosed())return `${monthLabel(month)} updated forecast`;return `${monthLabel(month)} snapshot`}
 function monthValueBasisLabel(month){if(!month||month==='OPENING')return 'Opening baseline';if(rawRowsAt(month).length)return snapshotBasisLabel(month);const status=selectedMonthStatus(month);if(status==='future')return `${monthLabel(month)} forecast plan`;if(status==='current')return `${monthLabel(month)} updated forecast`;return month>latestClosed()?`${monthLabel(month)} updated forecast`:`${monthLabel(month)} snapshot`}
-function latestSnapshotBadge(month){const status=snapshotStatus(month);if(status==='confirmed_closed')return {text:'Closed Actual',cls:'ok'};if(status==='provisional_closed')return {text:'Provisional Snapshot',cls:'warn'};return {text:'Current estimate',cls:'prov'}}
-function snapshotReadinessItems(month){
-  const items=[{label:'Month has ended',ok:monthHasEnded(month)}];
-  Object.values(maps().accounts).filter(a=>bool(a.include_in_liquid_cash)).forEach(a=>{
-    const ok=(S.data?.accountBalances||[]).some(b=>b.reporting_month===month&&key(b.account_id)===key(a.account_id)&&String(b.actual_balance??'')!=='');
-    items.push({label:`${a.display_name} ending balance entered`,ok});
-  });
-  Object.values(maps().instruments).filter(i=>bool(i.required_for_month_close)).forEach(i=>{
-    const gold=key(i.valuation_method)==='manual_gold_gross_with_financing';
-    const type=gold?'gross_buyback_value':'market_value';
-    items.push({label:gold?`${i.display_name} gross buyback value entered`:`${i.display_name} month-end value entered`,ok:!!activeValuation(i.instrument_id,month,type)});
-  });
-  return items;
-}
-function snapshotConfirmationItems(month){
-  const items=[];
-  Object.values(maps().instruments).filter(i=>bool(i.required_for_month_close)).forEach(i=>{
-    const method=key(i.valuation_method);
-    if(method==='manual_market_value_confirmable'){
-      const val=activeValuation(i.instrument_id,month,'market_value');
-      items.push({label:`${i.display_name} statement value confirmed`,ok:!!val&&key(val.status)==='confirmed'});
-    }
-    if(method==='manual_gold_gross_with_financing'){
-      const val=activeValuation(i.instrument_id,month,'outstanding_financing');
-      items.push({label:`${i.display_name} financing statement recorded`,ok:!!val&&key(val.status)==='confirmed'});
-    }
-  });
-  return items;
-}
-function snapshotReadinessHtml(month){
-  const status=snapshotStatus(month), provisional=snapshotReadinessItems(month), confirmation=snapshotConfirmationItems(month);
-  const ready=monthHasEnded(month)&&readyToClose(month), confirmReady=ready&&canConfirmMonth(month);
-  const pending=provisional.filter(x=>!x.ok).length;
-  const title=status==='confirmed_closed'?`${monthLabel(month)} · confirmed`:status==='provisional_closed'?`${monthLabel(month)} · provisional`:monthLabel(month);
-  const text=status==='confirmed_closed'?'Month-end snapshot has been fully confirmed.':status==='provisional_closed'?'Portfolio position is saved provisionally. Complete statement confirmations below.':!monthHasEnded(month)?'Available after the selected month has ended.':ready?'Ready for provisional close. Review the inputs before saving.':`${pending} required item${pending===1?'':'s'} remaining before provisional close.`;
-  const requiredList=provisional.map(x=>`<div class="snapshot-check ${x.ok?'done':'pending'}"><span class="check ${x.ok?'done':''}">${x.ok?uiIcon('check'):''}</span><span>${esc(x.label)}</span></div>`).join('');
-  const confirmList=(status==='provisional_closed'||status==='confirmed_closed')&&confirmation.length?`<div class="snapshot-subtitle">Confirmation checklist</div>${confirmation.map(x=>`<div class="snapshot-check ${x.ok?'done':'pending'}"><span class="check ${x.ok?'done':''}">${x.ok?uiIcon('check'):''}</span><span>${esc(x.label)}</span></div>`).join('')}`:'';
-  const buttonLabel=confirmReady?'Save confirmed snapshot':'Save provisional snapshot';
-  const buttonDisabled=status==='confirmed_closed'||(!confirmReady&&!ready);
-  return `<div class="snapshot-readiness"><div class="snapshot-title">${esc(title)}</div><div class="snapshot-text">${esc(text)}</div><div class="snapshot-subtitle">Required for provisional close</div>${requiredList}${confirmList}<div class="inline-actions snapshot-actions"><button class="small-btn primary" id="snapshotBtn" ${buttonDisabled?'disabled':''}>${esc(status==='confirmed_closed'?'Confirmed snapshot saved':buttonLabel)}</button></div></div>`;
-}
 
-function dashboardAlerts(month=S.month){const out=[];const req=Object.values(maps().instruments).filter(i=>bool(i.required_for_month_close));if(isCurrentMonth(month)&&!readyToClose(month))out.push({level:'warn',text:`${monthLabel(month)} is still in progress. Required month-end updates are pending.`});req.filter(i=>key(i.valuation_method)==='manual_market_value_confirmable'&&activeValuation(i.instrument_id,month,'market_value')&&key(activeValuation(i.instrument_id,month,'market_value').status)!=='confirmed').forEach(i=>out.push({level:'warn',text:`${i.display_name} valuation is provisional and awaiting statement confirmation.`}));return out}
+function dashboardAlerts(month=S.month){const out=[];if(monthWaiting())out.push({level:'warn',open:'update',text:`${monthLabel(monthWaiting())} still needs its balances and values.`});return out}
 
 function portfolioRecordedRows(month){
   const mm=maps(),closed=closedMonths().filter(m=>m<=month).at(-1)||'',liquid=monthlyLiquidBalances(month),rows=[];
@@ -830,8 +558,6 @@ function portfolioRecordedRows(month){
   if(recTotal>0)rows.push({instrument_id:'__receivables__',amount:recTotal,value_basis:'outstanding_receivable',recorded_basis:'Recorded outstanding receivable'});
   return rows;
 }
-function portfolioSummaryRows(month,basis){return basis==='projected'?projectedHoldingRows(month):portfolioRecordedRows(month)}
-function portfolioSummaryBasisCopy(month,basis){if(basis==='projected')return{title:'Projected month-end',detail:'Existing month-end projection including forecast assumptions and applicable plan activity.'};const closed=closedMonths().filter(m=>m<=month).at(-1)||'';return{title:'Recorded',detail:closed?`Live cash · investments as of ${monthLabel(closed)} plus recorded activity`:'Live cash · investments unavailable until a closed snapshot exists'}}
 function portfolioRowsForSelectedMonth(month){const status=selectedMonthStatus(month);return status==='current'||status==='future'?projectedHoldingRows(month):estimateHoldingRows(month)}
 function baselineHoldingRows(month){
   const anchor=baselineAnchorMonth();
@@ -865,112 +591,19 @@ function baselineHoldingRows(month){
   return rows;
 }
 function rowsTotal(rows){return rows.reduce((sum,r)=>sum+n(r.amount),0)}
-function rowsByInstrument(rows){return Object.fromEntries(rows.map(r=>[key(r.instrument_id),r]))}
-function portfolioGroupSummaries(currentRows,planRowsList){
-  const groups={};
-  const ensure=g=>groups[g]||(groups[g]={current:0,plan:0,currentRows:[],planRows:[]});
-  currentRows.forEach(r=>{const g=groupLabelFor(r.instrument_id),o=ensure(g);o.current+=n(r.amount);o.currentRows.push(r)});
-  planRowsList.forEach(r=>{const g=groupLabelFor(r.instrument_id),o=ensure(g);o.plan+=n(r.amount);o.planRows.push(r)});
-  const order=['Liquid Cash','Saving Goal','Fixed Income','Market / Valuation Assets','Retirement','Receivables'];
-  return Object.entries(groups).filter(([g,o])=>Math.abs(o.current)>0.5||Math.abs(o.plan)>0.5).sort((a,b)=>(order.indexOf(a[0])<0?99:order.indexOf(a[0]))-(order.indexOf(b[0])<0?99:order.indexOf(b[0]))||b[1].current-a[1].current);
-}
 function portfolioBasisDescription(month){const status=selectedMonthStatus(month),basis=monthValueBasisLabel(month);if(status==='future')return 'Future forecast plan based on planned contributions, carried-forward values and forecast assumptions.';if(status==='current')return 'Updated Forecast combining recorded activity, latest values and selected-month plan assumptions.';if(snapshotStatus(month)==='provisional_closed')return 'Provisional month-end position pending final statement confirmation.';if(snapshotStatus(month)==='confirmed_closed')return 'Confirmed closed month-end position.';return `${basis}.`}
 function planBasisLabel(month){return `${monthLabel(month)} baseline plan`}
-function portfolioGroupCard(g,data,planMap,showPlan,basis){
-  const variance=data.current-data.plan,pctv=data.plan?variance/data.plan*100:0,ids=[...new Set([...data.currentRows.map(r=>key(r.instrument_id)),...(showPlan?data.planRows.map(r=>key(r.instrument_id)):[])])],detail=ids.map(id=>portfolioHoldingDetail(data.currentRows.find(r=>key(r.instrument_id)===id),showPlan?planMap[id]:null,id,showPlan,basis)).join('');
-  const headerRight=showPlan?`<div class="group-summary-right"><strong class="${variance>=0?'pos':'neg'}">${compact(variance)}</strong><span>${data.plan?`${pct(pctv)} vs plan`:'No baseline plan'}</span></div>`:`<div class="group-summary-right portfolio-recorded-subtotal"><strong>${compact(data.current)}</strong><span>${basis==='projected'?'Projected month-end':'Recorded'}</span></div>`;
-  const sub=showPlan?`${compact(data.current)} · Plan ${compact(data.plan)}`:(basis==='projected'?'Projected month-end':'Recorded holdings');
-  return `<div class="portfolio-holding-group card"><div class="portfolio-group-header"><div class="group-left"><div class="group-title">${esc(g)}</div><div class="group-sub">${esc(sub)}</div></div>${headerRight}</div><div class="portfolio-holding-detail">${detail}</div></div>`
-}
-function portfolioHoldingDetail(row,planRow,id,showPlan=true,basis='projected'){const source=row||planRow||{instrument_id:id,amount:0,value_basis:'baseline_plan'},plan=planRow?n(planRow.amount):0,current=row?n(row.amount):0,variance=current-plan;return holdingVarianceHtml({...source,amount:current},plan,variance,showPlan,basis)}
-function holdingVarianceHtml(r,plan,variance,showPlan=true,basis='projected'){
-  if(key(r.instrument_id)==='__receivables__')return `<div class="holding portfolio-variance-holding"><div class="holding-main"><div><div class="holding-name">Receivables</div><div class="holding-status">Outstanding receivables</div></div><div class="amount-right"><strong>${compact(r.amount)}</strong>${showPlan?`<div class="holding-est">Plan ${compact(plan)} · <span class="${variance>=0?'pos':'neg'}">${compact(variance)}</span></div>`:''}</div></div></div>`;
-  if(key(r.instrument_id)==='__forecast_adjustment__')return `<div class="holding portfolio-variance-holding"><div class="holding-main"><div><div class="holding-name">Forecast Cash Adjustment</div><div class="holding-status">Projected month-end reconciliation</div></div><div class="amount-right"><strong>${compact(r.amount)}</strong>${showPlan?`<div class="holding-est">Plan ${compact(plan)} · <span class="${variance>=0?'pos':'neg'}">${compact(variance)}</span></div>`:''}</div></div></div>`;
-  const inst=maps().instruments[key(r.instrument_id)],acc=maps().accounts[key(r.instrument_id)],name=inst?.display_name||acc?.display_name||r.instrument_id,method=key(inst?.valuation_method);
-  let status=basis==='recorded'?(r.recorded_basis||r.value_basis?.replace(/_/g,' ')||'Recorded'):r.value_basis?.replace(/_/g,' ')||'',acts='';
-  const stale=basis==='recorded'&&!!r.valuation_stale&&!!inst&&bool(inst.allow_update_value);
-  if(inst&&bool(inst.allow_update_value)){if(method==='manual_gold_gross_with_financing')acts=`<button class="small-btn" data-value="${esc(inst.instrument_id)}" data-action="gross">Update Buyback Value</button><button class="small-btn" data-value="${esc(inst.instrument_id)}" data-action="financing">Update Statement Balance</button>`;else acts=`<button class="small-btn" data-value="${esc(inst.instrument_id)}" data-action="value">Update value</button>${bool(inst.allow_statement_confirmation)?`<button class="small-btn" data-value="${esc(inst.instrument_id)}" data-action="confirm">Confirm Statement</button>`:''}`;}
-  return `<div class="holding portfolio-variance-holding"><div class="holding-main"><div><div class="holding-name">${esc(name)}</div><div class="holding-status">${esc(status)}${stale?' <span class="badge warn portfolio-stale-badge">Update value</span>':''}</div></div><div class="amount-right"><strong>${compact(r.amount)}</strong>${showPlan?`<div class="holding-est">Plan ${compact(plan)} · <span class="${variance>=0?'pos':'neg'}">${compact(variance)}</span></div>`:''}</div></div>${acts?`<div class="inline-actions">${acts}</div>`:''}</div>`
-}
 function renderPortfolio(){
-  const summaryBasis=S.portfolioBasis==='projected'?'projected':'recorded',showPlan=budgetComparisonAvailable(S.month),summaryCopy=portfolioSummaryBasisCopy(S.month,summaryBasis),summaryRows=portfolioSummaryRows(S.month,summaryBasis),planRowsList=showPlan?baselineHoldingRows(S.month):[],planMap=rowsByInstrument(planRowsList),groups=portfolioGroupSummaries(summaryRows,planRowsList);
-  const currentRows=portfolioRowsForSelectedMonth(S.month),prev=S.month>latestClosed()?beforePlannedMonth(S.month):beforeMonth(S.month),selectedTotal=rowsTotal(currentRows),baselineTotal=showPlan?rowsTotal(planRowsList):0,variance=showPlan?selectedTotal-baselineTotal:0,variancePct=baselineTotal?variance/baselineTotal*100:0,prevRows=prev?portfolioRowsForSelectedMonth(prev):[],prevTotal=prev?rowsTotal(prevRows):0,mom=selectedTotal-prevTotal,momPct=prevTotal?mom/prevTotal*100:0,selectedBasis=monthValueBasisLabel(S.month),prevBasis=monthValueBasisLabel(prev),f=forecastSeries(),liquidTotal=Object.values(monthlyLiquidBalances(S.month)).reduce((sum,x)=>sum+n(x.amount),0),regularExpense=planSum(S.month,'expenses'),emergencyMultiple=regularExpense?liquidTotal/regularExpense:0;
+  const showPlan=budgetComparisonAvailable(S.month),planRowsList=showPlan?baselineHoldingRows(S.month):[];
+  const currentRows=portfolioRowsForSelectedMonth(S.month),prev=S.month>latestClosed()?beforePlannedMonth(S.month):beforeMonth(S.month),selectedTotal=rowsTotal(currentRows),baselineTotal=showPlan?rowsTotal(planRowsList):0,variance=showPlan?selectedTotal-baselineTotal:0,variancePct=baselineTotal?variance/baselineTotal*100:0,prevRows=prev?portfolioRowsForSelectedMonth(prev):[],prevTotal=prev?rowsTotal(prevRows):0,mom=selectedTotal-prevTotal,momPct=prevTotal?mom/prevTotal*100:0,selectedBasis=monthValueBasisLabel(S.month),prevBasis=monthValueBasisLabel(prev),forecast=wideScreen.matches?null:forecastData(),kind=deskKind(),liquidTotal=Object.values(monthlyLiquidBalances(S.month)).reduce((sum,x)=>sum+n(x.amount),0),regularExpense=planSum(S.month,'expenses'),emergencyMultiple=regularExpense?liquidTotal/regularExpense:0;
   const planMetric=showPlan?metric('Variance vs plan',compact(variance),`<strong class="${variance>=0?'pos':'neg'}">${pct(variancePct)}</strong> · vs ${planBasisLabel(S.month)}`,variance>=0?'pos':'neg'):'';
-  $('page').innerHTML=`<div class="page-header page-context"><div><p>Selected-month holdings, forecast and month-end readiness</p></div></div>${planScenarioControlHtml()}<div class="basis-card card"><div><div class="basis-title">${esc(monthLabel(S.month))} · ${esc(selectedBasis.replace(monthLabel(S.month),'').replace(/^\s+/,'')||selectedBasis)}</div><div class="basis-text">${esc(portfolioBasisDescription(S.month))}</div></div></div><div class="grid ${showPlan?'grid-4':'grid-3'} mobile-kpi-grid">${metric('Month value',compact(selectedTotal),selectedBasis)}${planMetric}${metric('Change vs previous month',compact(mom),`<strong class="${mom>=0?'pos':'neg'}">${pct(momPct)}</strong> · vs ${prevBasis}`,mom>=0?'pos':'neg')}${metric('Emergency fund',regularExpense?mult(emergencyMultiple):'—','Liquid cash ÷ monthly planned expenses',emergencyMultiple>=6?'pos':'')}</div><div class="section-title">Value forecast <span>Actual · Baseline · Updated</span></div><div class="card portfolio-forecast"><div class="chart-wrap"><canvas id="forecastChart"></canvas></div></div><div class="portfolio-summary-toolbar"><div><div class="portfolio-summary-title">Holdings by type</div><div class="portfolio-summary-basis">${esc(summaryCopy.title)} · ${esc(summaryCopy.detail)}${showPlan?' · Plan comparison active':' · Plan comparison starts Oct 2026'}</div></div><div class="portfolio-basis-toggle segmented glass" role="group" aria-label="Portfolio summary basis"><button class="small-btn ${summaryBasis==='recorded'?'primary':''}" data-portfolio-basis="recorded">Recorded</button><button class="small-btn ${summaryBasis==='projected'?'primary':''}" data-portfolio-basis="projected">Projected</button></div></div><div class="portfolio-group-list">${groups.map(([g,data])=>portfolioGroupCard(g,data,planMap,showPlan,summaryBasis)).join('')}</div><div class="section-title">Month-end snapshot</div><div class="card portfolio-readiness-card">${snapshotReadinessHtml(S.month)}</div>`;
-  bindMonthNav();bindPlanScenarioControl();qa('[data-portfolio-basis]').forEach(b=>b.onclick=()=>{S.portfolioBasis=b.dataset.portfolioBasis==='projected'?'projected':'recorded';keepScroll(renderPage)});if(q('#snapshotBtn'))q('#snapshotBtn').onclick=()=>saveSnapshot(S.month);qa('[data-value]').forEach(b=>b.onclick=()=>openValuation(b.dataset.value,b.dataset.action));qa('[data-settle]').forEach(b=>b.onclick=()=>openSettlement(b.dataset.settle));drawForecast(f)
+  $('page').innerHTML=`<div class="page-header page-context"><div><p>Your forecast, what you can invest and what you own</p></div></div>${planScenarioControlHtml()}<div class="basis-card card"><div><div class="basis-title">${esc(monthLabel(S.month))} · ${esc(selectedBasis.replace(monthLabel(S.month),'').replace(/^\s+/,'')||selectedBasis)}</div><div class="basis-text">${esc(portfolioBasisDescription(S.month))}</div></div></div><div class="grid ${showPlan?'grid-4':'grid-3'} mobile-kpi-grid">${metric('Month value',compact(selectedTotal),selectedBasis)}${planMetric}${metric('Change vs previous month',compact(mom),`<strong class="${mom>=0?'pos':'neg'}">${pct(momPct)}</strong> · vs ${prevBasis}`,mom>=0?'pos':'neg')}${metric('Emergency fund',regularExpense?mult(emergencyMultiple):'—','Liquid cash ÷ monthly planned expenses',emergencyMultiple>=6?'pos':'')}</div>${wideScreen.matches?'':`<div class="section-title">Forecast</div><div class="card portfolio-forecast"><div class="desk-chart-head">${forecastSwitch()}</div>${kind==='cash'?`<div id="deskSide" class="desk-side-row" aria-live="polite">${forecastSideHtml(forecast,kind)}</div>`:''}${forecastChartHtml(forecast,kind)}${kind==='cash'?reserveNote(forecast):''}</div>`}<div class="portfolio-deploy"><div class="section-title">You can invest now <span>BNI Saving only</span></div>${availableToDeployHtml(currentAnalysisMonth())}</div><div class="portfolio-own"><div class="section-title">What you own</div>${holdingsHtml(S.month)}${plannedInCashNote(S.month)}${monthValuesHtml(S.month)}</div>`;
+  bindMonthNav();bindPlanScenarioControl();bindMonthValues();if(forecast)bindForecast(forecast,kind)
 }
 function beforePlannedMonth(month){const arr=allMonths().filter(m=>m<month);return arr.at(-1)||latestClosed()}
-function holdingHtml(r,nextMonth){if(r.instrument_id==='__receivables__')return `<div class="holding"><div class="holding-main"><div class="holding-name">Receivables</div><div class="holding-value">${compact(r.amount)}</div></div></div>`;if(r.instrument_id==='__forecast_adjustment__')return `<div class="holding"><div class="holding-main"><div><div class="holding-name">Forecast Cash Adjustment</div><div class="holding-status">Updated forecast reconciliation</div></div><div class="holding-value">${compact(r.amount)}</div></div></div>`;const inst=maps().instruments[key(r.instrument_id)],acc=maps().accounts[key(r.instrument_id)],name=inst?.display_name||acc?.display_name||r.instrument_id,method=key(inst?.valuation_method);let status=r.value_basis?.replace(/_/g,' ')||'',acts='';if(inst&&bool(inst.allow_update_value)){if(method==='manual_gold_gross_with_financing')acts=`<button class="small-btn" data-value="${esc(inst.instrument_id)}" data-action="gross">Update Buyback Value</button><button class="small-btn" data-value="${esc(inst.instrument_id)}" data-action="financing">Update Statement Balance</button>`;else acts=`<button class="small-btn" data-value="${esc(inst.instrument_id)}" data-action="value">Update value</button>${bool(inst.allow_statement_confirmation)?`<button class="small-btn" data-value="${esc(inst.instrument_id)}" data-action="confirm">Confirm Statement</button>`:''}`;}const nextRow=nextMonth?projectedHoldingRows(nextMonth).find(x=>key(x.instrument_id)===key(r.instrument_id)):null;return `<div class="holding"><div class="holding-main"><div><div class="holding-name">${esc(name)}</div><div class="holding-status">${esc(status)}</div></div><div><div class="holding-value">${compact(r.amount)}</div>${nextRow?`<div class="holding-est">${monthLabel(nextMonth)} est. ${compact(nextRow.amount)}</div>`:''}</div></div>${acts?`<div class="inline-actions">${acts}</div>`:''}</div>`}
 function monthNavigator(){return `<div class="month-switch glass"><button type="button" aria-label="Previous month" id="prevMonth">${uiIcon('chevronLeft')}</button><div class="month-pill">${monthLabel(S.month)}</div><button type="button" aria-label="Next month" id="nextMonth">${uiIcon('chevronRight')}</button></div>`}
 function bindMonthNav(){if($('prevMonth'))$('prevMonth').onclick=()=>setMonth(-1);if($('nextMonth'))$('nextMonth').onclick=()=>setMonth(1)}
-const REPORT_SECTIONS=[
-  ['summary','Executive Summary'],
-  ['income','Income Analysis'],
-  ['expense','Expense Analysis'],
-  ['cash','Cash Movement & Reconciliation'],
-  ['investment','Investment contribution & Return'],
-  ['growth','Portfolio Growth Reconciliation'],
-  ['receivables','Receivables & Split-Bill Reimbursements'],
-  ['readiness','Month-End Readiness / Status Information']
-];
-const REPORT_PRESETS={
-  expense:['expense'],
-  income_expense:['income','expense'],
-  portfolio:['summary','investment','growth'],
-  cash_receivables:['cash','receivables']
-};
 const reportMoney=v=>{const x=Math.round(n(v));return `${x<0?MINUS:''}Rp ${Math.abs(x).toLocaleString('en-US')}`};
-const reportSigned=v=>`${n(v)>=0?'+ ':'− '}${reportMoney(Math.abs(n(v)))}`;
-const reportPct=v=>`${n(v)>=0?'+':''}${n(v).toFixed(2)}%`;
-function reportBasisFor(month){
-  const final=monthHasEnded(month)&&snapshotStatus(month)==='confirmed_closed';
-  if(final)return{type:'final',title:'Final Monthly Report — Closed Month',portfolioLabel:'Closing Portfolio Value',growthLabel:'Final Portfolio Growth',returnLabel:'Final Investment Return',badge:'ok',explanation:'Required closing inputs have been confirmed and a final month-end snapshot has been completed.'};
-  if(monthHasEnded(month))return{type:'provisional',title:'Provisional Month-End Report',portfolioLabel:'Provisional Month-End Portfolio Value',growthLabel:'Provisional Portfolio Growth',returnLabel:'Provisional Investment Return',badge:'warn',explanation:'The month has ended, but one or more closing confirmations or final snapshot requirements remain incomplete.'};
-  return{type:'interim',title:'Interim Report — Updated Forecast',portfolioLabel:'Updated Forecast Portfolio Value',growthLabel:'Updated Forecast Portfolio Growth',returnLabel:'Updated Forecast Investment Return',badge:'prov',explanation:'The selected month is in progress. Actual recorded activity is shown alongside Updated Forecast values where applicable.'};
-}
-function reportEndingValue(month,basis){return basis.type==='final'?snapshotTotal(month):basis.type==='provisional'?(rawRowsAt(month).length?snapshotTotal(month):totalForMonth(month)):displayTotalForMonth(month)}
-function reportGeneratedDate(){return new Date().toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})}
-function reportMonthIsFuture(month){return isFutureMonth(month)}
-function openReportSetup(){
-  if(reportMonthIsFuture(S.month))return toast('Monthly reports are available only for the current month and completed months.');
-  const checks=REPORT_SECTIONS.map(([id,label])=>`<label class="report-select-check"><input type="checkbox" name="section" value="${id}" checked><span>${esc(label)}</span></label>`).join('');
-  modal(`<h2>Monthly report</h2><p class="hint">Reporting month: <strong>${esc(monthLabel(S.month))}</strong>. The report status is assigned automatically. Report preview and PDF display report-basis values even if Hide values is active.</p><div class="report-choice-grid"><button class="btn btn-primary report-choice" id="fullReport">Full Monthly Report<small>All approved sections · complete PDF record</small></button><button class="btn btn-secondary report-choice" id="focusedReport">Focused Report<small>Select only the analysis you need</small></button></div><div id="focusedOptions" class="hidden report-focus-options"><div class="subsection-label">Quick Presets</div><div class="report-preset-grid"><button class="small-btn" data-report-preset="expense">Expense Review</button><button class="small-btn" data-report-preset="income_expense">Income & Expense Review</button><button class="small-btn" data-report-preset="portfolio">Portfolio Performance Review</button><button class="small-btn" data-report-preset="cash_receivables">Cash & Receivables Review</button></div><div class="subsection-label">Custom Selection</div><form id="customReportForm"><div class="report-checkbox-grid">${checks}</div><div class="modal-actions"><button type="button" class="btn btn-ghost" id="cancelReport">Cancel</button><button class="btn btn-primary" type="submit">Preview Selected Sections</button></div></form></div><div class="modal-actions report-base-actions"><button type="button" class="btn btn-ghost" id="cancelModal">Cancel</button></div>`);
-  $('cancelModal').onclick=closeModal;
-  $('fullReport').onclick=()=>launchMonthlyReport({type:'full',title:'Full Monthly Report',sections:REPORT_SECTIONS.map(x=>x[0])});
-  $('focusedReport').onclick=()=>{$('focusedOptions').classList.remove('hidden');q('.report-base-actions').classList.add('hidden')};
-  qa('[data-report-preset]').forEach(btn=>btn.onclick=()=>{const id=btn.dataset.reportPreset;launchMonthlyReport({type:'focused',title:btn.textContent.trim(),sections:REPORT_PRESETS[id]})});
-  $('cancelReport').onclick=closeModal;
-  $('customReportForm').onsubmit=e=>{e.preventDefault();const sections=Array.from(new FormData(e.target).getAll('section'));if(!sections.length)return toast('Select at least one report section.');launchMonthlyReport({type:'focused',title:'Custom Focused Report',sections})};
-}
-function launchMonthlyReport(config){if(reportMonthIsFuture(S.month)){closeModal();return toast('Monthly reports are available only for the current month and completed months.')}S.report={...config,month:S.month};closeModal();renderNav();renderTopbar();renderPage();$('fab').classList.add('hidden');window.scrollTo({top:0,left:0,behavior:'instant'})}
-function closeMonthlyReport(){S.report=null;renderNav();renderTopbar();renderPage();$('fab').classList.remove('hidden');window.scrollTo({top:0,left:0,behavior:'instant'})}
-function reportIsValuationIncomeCategory(categoryId){return isValuationIncomeCategory(categoryId)}
-function reportIncomeRows(month){
-  const plans=planRows(month,'income').filter(p=>!reportIsValuationIncomeCategory(p.category_id)),actualTx=transactions(month).filter(t=>key(t.transaction_type)==='income'&&!reportIsValuationIncomeCategory(t.category_id)),ids=[...new Set([...plans.map(p=>key(p.category_id)),...actualTx.map(t=>key(t.category_id))])];
-  return ids.map(id=>{const planned=plans.filter(p=>key(p.category_id)===id).reduce((s,p)=>s+n(p.planned_amount),0),actual=actualTx.filter(t=>key(t.category_id)===id).reduce((s,t)=>s+n(t.amount),0);return{id,label:displayCat(id),planned,actual,variance:actual-planned}}).sort((a,b)=>b.actual-a.actual||b.planned-a.planned);
-}
-function reportExpenseData(month){
-  const comparisonAvailable=budgetComparisonAvailable(month),budget=budgetFrameworkData(month);
-  const rows=transactions(month).filter(t=>consumptionExpense(t)!==0),actual={};rows.forEach(t=>actual[key(t.category_id)]=(actual[key(t.category_id)]||0)+consumptionExpense(t));
-  const regularPlans=comparisonAvailable?planRows(month,'expenses').filter(p=>bool(maps().categories[key(p.category_id)]?.include_in_budget_analysis)):[];
-  const regularIds=[...new Set([...regularPlans.map(p=>key(p.category_id)),...Object.keys(actual).filter(id=>bool(maps().categories[id]?.include_in_budget_analysis))])];
-  const regular=regularIds.map(id=>{const budget=comparisonAvailable?regularPlans.filter(p=>key(p.category_id)===id).reduce((s,p)=>s+n(p.planned_amount),0):0,value=actual[id]||0;return{id,label:displayCat(id),budget,actual:value,variance:comparisonAvailable?budget-value:0}}).sort((a,b)=>b.actual-a.actual);
-  const incidentalTx=comparisonAvailable?rows.filter(t=>key(t.category_id)==='incidental'):[],incidental=incidentalTx.reduce((s,t)=>s+consumptionExpense(t),0),regularActual=comparisonAvailable?regular.reduce((s,r)=>s+r.actual,0):rows.reduce((s,t)=>s+consumptionExpense(t),0),regularBudget=regular.reduce((s,r)=>s+r.budget,0),total=rows.reduce((s,t)=>s+consumptionExpense(t),0);
-  const incidentalItems=incidentalTx.map(t=>({label:String(t.note||'Unspecified incidental item').trim()||'Unspecified incidental item',amount:consumptionExpense(t)})).sort((a,b)=>b.amount-a.amount);
-  const notes={},clusterMap={},unclear=[];
-  rows.forEach(t=>{const note=String(t.note||'').trim(),amt=consumptionExpense(t);if(!note||/lupa|unknown|tidak tahu|n\/a|^-$|^\?$/.test(key(note)))unclear.push(note||'Blank note');if(note){const k=key(note);notes[k]=notes[k]||{label:note,count:0,amount:0};notes[k].count++;notes[k].amount+=amt;const m=note.match(/^([^–—-]{2,40})\s*[-–—]\s*(.+)$/);if(m){const label=m[1].trim(),ck=key(label);clusterMap[ck]=clusterMap[ck]||{label,count:0,amount:0,items:[]};clusterMap[ck].count++;clusterMap[ck].amount+=amt;clusterMap[ck].items.push({note,amount:amt,category:displayCat(t.category_id)})}}});
-  const repeats=Object.values(notes).filter(x=>x.count>1).sort((a,b)=>b.amount-a.amount).slice(0,4);
-  const clusters=Object.values(clusterMap).filter(x=>x.count>=2||x.amount>=Math.max(1000000,total*.05)).sort((a,b)=>b.amount-a.amount).slice(0,5);
-  const major=rows.map(t=>({category:displayCat(t.category_id),note:String(t.note||'No description').trim()||'No description',amount:personalExpense(t)})).sort((a,b)=>b.amount-a.amount).slice(0,5);
-  const transactionsForCategory=id=>rows.filter(t=>key(t.category_id)===key(id));
-  const groupedItemsFor=id=>{const grouped={};transactionsForCategory(id).forEach(t=>{const note=String(t.note||'No description').trim()||'No description',k=key(note);grouped[k]=grouped[k]||{label:note,amount:0,count:0};grouped[k].amount+=consumptionExpense(t);grouped[k].count++});return Object.values(grouped).sort((a,b)=>b.amount-a.amount)};
-  const categoryByName=name=>regular.find(r=>key(r.id)===key(name)||key(r.label)===key(name));
-  const installment=categoryByName('installment'),rizka=categoryByName('rizka'),overBudget=comparisonAvailable?regular.filter(r=>r.actual>r.budget&&r.actual>0):[];
-  const drilldowns=[],included=new Set();
-  const addDrilldown=(row,mode)=>{if(!comparisonAvailable||!row||included.has(key(row.id)))return;const items=groupedItemsFor(row.id),ccItems=mode==='installment'?items.filter(x=>/(^|\b)(cc|credit card|kartu kredit)(\b|$)/i.test(x.label)):[],relatedIncidental=mode==='rizka'?incidentalItems.filter(x=>key(x.label).includes('rizka')):[];drilldowns.push({...row,mode,items,ccItems,ccTotal:ccItems.reduce((s,x)=>s+x.amount,0),relatedIncidental,relatedIncidentalTotal:relatedIncidental.reduce((s,x)=>s+x.amount,0)});included.add(key(row.id))};
-  addDrilldown(installment,'installment');addDrilldown(rizka,'rizka');overBudget.forEach(r=>addDrilldown(r,'over_budget'));
-  return{rows,regular,incidental,incidentalItems,regularActual,regularBudget,total,repeats,clusters,major,unclear,overBudget,drilldowns,budgetComparisonAvailable:comparisonAvailable,budget};
-}
 function reportCashRows(month){
   const previous=beforeMonth(month),openBalances=monthlyLiquidBalances(previous),monthBalances=monthlyLiquidBalances(month),allTx=S.data?.transactions||[],unaccounted=unaccountedFor(month);
   return Object.values(maps().accounts).filter(a=>bool(a.include_in_liquid_cash)).map(a=>{
@@ -992,420 +625,45 @@ function reportCashRows(month){
     return{id,label:a.display_name,opening,income,expense,investment,transferIn,transferOut,reallocationIn,reallocationOut,receivableOut,settlementIn,reimbursementIn,calculated,ending,variance,status};
   });
 }
-function reportInstrumentForIncomeCategory(categoryId){
-  const id=key(categoryId);if(id.includes('deposit'))return 'bni_deposito';if(id.includes('sbn_existing'))return 'bni_sbn';if(id.includes('sr025'))return 'sr025';if(id.includes('rd'))return 'bni_rd';return '';
-}
-function reportForecastInvestmentReturn(month){
-  const planned=planRows(month,'income').filter(p=>bool(maps().categories[key(p.category_id)]?.include_in_investment_earnings));
-  const actual=transactions(month).filter(t=>key(t.transaction_type)==='income'&&bool(maps().categories[key(t.category_id)]?.include_in_investment_earnings));
-  const ids=[...new Set([...planned.map(p=>key(p.category_id)),...actual.map(t=>key(t.category_id))])];
-  let cashIncome=0,valuation=0;
-  ids.forEach(id=>{
-    const category=maps().categories[id],plannedAmount=planned.filter(p=>key(p.category_id)===id).reduce((s,p)=>s+n(p.planned_amount),0),actualAmount=actual.filter(t=>key(t.category_id)===id).reduce((s,t)=>s+n(t.amount),0),value=actualAmount>0?actualAmount:plannedAmount;
-    if(!bool(category?.allow_transaction_entry))valuation+=value; else cashIncome+=value;
-  });
-  return{cashIncome,valuation,totalReturn:cashIncome+valuation};
-}
-function reportInvestmentData(month,basis){
-  const prev=beforeMonth(month),openingRows=Object.fromEntries(estimateHoldingRows(prev).map(r=>[key(r.instrument_id),n(r.amount)])),baseEndingRows=Object.fromEntries(estimateHoldingRows(month).map(r=>[key(r.instrument_id),n(r.amount)]));
-  const cashTx=transactions(month).filter(t=>key(t.transaction_type)==='income'&&!isValuationIncomeCategory(t.category_id)&&bool(maps().categories[key(t.category_id)]?.include_in_investment_earnings));
-  const rows=Object.values(maps().instruments).filter(i=>bool(i.active)&&bool(i.include_in_total_portfolio)).map(i=>{
-    const id=key(i.instrument_id),method=key(i.valuation_method),valuationBased=['manual_market_value_confirmable','manual_market_value','manual_gold_gross_with_financing'].includes(method),valueType=method==='manual_gold_gross_with_financing'?'gross_buyback_value':'market_value';
-    const opening=openingRows[id]||0,contribution=transactions(month).filter(t=>key(t.transaction_type)==='investment'&&key(t.instrument_id)===id).reduce((s,t)=>s+n(t.amount),0)+committedInvestmentForInstrument(month,id),reallocation=actualReallocationDelta(month,id);
-    const sameMonthValuation=valuationBased?activeValuation(i.instrument_id,month,valueType):null;
-    const ending=sameMonthValuation?n(sameMonthValuation.amount):(baseEndingRows[id]||opening);
-    const cashIncome=cashTx.filter(t=>key(reportInstrumentForIncomeCategory(t.category_id))===id).reduce((s,t)=>s+n(t.amount),0);
-    const valuation=valuationBased?ending-opening-contribution-reallocation:0;
-    const result=cashIncome+valuation;
-    const basisLabel=method==='manual_gold_gross_with_financing'?'Buyback valuation basis':method.includes('market_value')?'Market valuation basis':method==='fixed_principal_with_payout'?'Cash income / principal basis':'Contribution balance basis';
-    return{id,label:i.display_name,opening,contribution,reallocation,cashIncome,valuation,ending,result,basisLabel};
-  }).filter(r=>r.opening||r.contribution||r.reallocation||r.cashIncome||r.ending||r.valuation);
-  const allocated=rows.reduce((s,r)=>s+r.cashIncome,0),cashIncome=cashTx.reduce((s,t)=>s+n(t.amount),0),unallocated=cashIncome-allocated,valuation=rows.reduce((s,r)=>s+r.valuation,0),contribution=rows.reduce((s,r)=>s+r.contribution,0);
-  const availableReturn={cashIncome,valuation,totalReturn:cashIncome+valuation};
-  const forecastReturn=reportForecastInvestmentReturn(month);
-  const reportReturn=basis.type==='interim'?{cashIncome:forecastReturn.cashIncome,valuation,totalReturn:forecastReturn.cashIncome+valuation}:availableReturn;
-  return{rows,cashIncome,unallocated,valuation,contribution,totalReturn:cashIncome+valuation,availableReturn,reportReturn};
-}
-function reportReceivableData(month){
-  const previous=beforeMonth(month),tx=S.data?.transactions||[],rows=[];
-  (S.data?.receivables||[]).forEach(r=>{
-    const outs=tx.filter(t=>t.receivable_id===r.receivable_id&&key(t.transaction_type)==='receivable_out'),settle=tx.filter(t=>t.receivable_id===r.receivable_id&&key(t.transaction_type)==='receivable_settlement');
-    const principal=n(r.original_amount)||outs.reduce((s,t)=>s+n(t.amount),0),opened=String(r.origination_date||outs[0]?.transaction_date||'').slice(0,7);
-    const settledBefore=settle.filter(t=>t.reporting_month<=previous).reduce((s,t)=>s+n(t.amount),0),opening=opened&&opened<=previous?Math.max(0,principal-settledBefore):0;
-    const newAmount=outs.filter(t=>t.reporting_month===month).reduce((s,t)=>s+n(t.amount),0)||(opened===month?principal:0);
-    const received=settle.filter(t=>t.reporting_month===month).reduce((s,t)=>s+n(t.amount),0),closing=Math.max(0,opening+newAmount-received);
-    if(opening||newAmount||received||closing)rows.push({label:r.short_reference||'Receivable',type:'Personal Receivable',opening,newAmount,received,closing,status:closing===0?'Settled':received>0?'Partially Settled':opening>0?'Carried Forward':'Open'});
-  });
-  tx.filter(t=>key(t.transaction_type)==='split_bill').forEach(t=>{
-    const opened=t.reporting_month,receivedMonth=String(t.reimbursement_date||'').slice(0,7),principal=n(t.reimbursable_amount),paidBefore=receivedMonth&&receivedMonth<=previous?n(t.reimbursement_amount):0;
-    const opening=opened<month?Math.max(0,principal-paidBefore):0,newAmount=opened===month?principal:0,received=receivedMonth===month?n(t.reimbursement_amount):0,closing=Math.max(0,opening+newAmount-received);
-    if(opening||newAmount||received||closing)rows.push({label:String(t.note||'Split bill reimbursement').trim()||'Split bill reimbursement',type:'Split bill',opening,newAmount,received,closing,status:closing===0?'Reimbursed':received>0?'Partially Reimbursed':opening>0?'Pending Reimbursement · Carried Forward':'Pending Reimbursement'});
-  });
-  return{rows,opening:rows.reduce((s,r)=>s+r.opening,0),newAmount:rows.reduce((s,r)=>s+r.newAmount,0),received:rows.reduce((s,r)=>s+r.received,0),closing:rows.reduce((s,r)=>s+r.closing,0),openCount:rows.filter(r=>r.closing>0).length};
-}
-function monthlyReportData(month){
-  const basis=reportBasisFor(month),incomeRows=reportIncomeRows(month),expense=reportExpenseData(month),cash=reportCashRows(month),investment=reportInvestmentData(month,basis),receivables=reportReceivableData(month),forecast=monthlyForecast(month),opening=snapshotTotal(beforeMonth(month)),ending=reportEndingValue(month,basis);
-  const actualIncome=incomeRows.reduce((s,r)=>s+r.actual,0),actualInvestment=actualInvestmentTotal(month),actualNet=actualIncome-expense.total-actualInvestment,growth=ending-opening,growthPct=opening?growth/opening*100:0;
-  const incomeBridge=basis.type==='interim'?forecast.income:actualIncome,expenseBridge=basis.type==='interim'?forecast.expense:expense.total,bridgeReturn=investment.reportReturn;
-  const returnAlreadyInsideIncome=bridgeReturn.cashIncome;
-  const nonInvestmentIncome=incomeBridge-returnAlreadyInsideIncome,card=cardReport(month),cardBridge=basis.type==='interim'?0:card.bought-card.paid,explained=opening+nonInvestmentIncome+bridgeReturn.totalReturn-expenseBridge+cardBridge,variance=ending-explained;
-  const reconcileStatus=basis.type==='final'?(Math.abs(variance)<=1?'Reconciled':'Variance Detected'):(Math.abs(variance)<=1?'Pending Confirmation':'Pending Confirmation');
-  return{month,basis,incomeRows,expense,cash,investment,receivables,forecast,opening,ending,actualIncome,actualInvestment,actualNet,growth,growthPct,nonInvestmentIncome,expenseBridge,bridgeReturn,explained,variance,reconcileStatus,card};
-}
-function reportKpi(label,value,sub,cls=''){return `<div class="report-kpi"><div class="report-kpi-label">${esc(label)}</div><div class="report-kpi-value ${cls}">${value}</div><div class="report-kpi-sub">${sub||''}</div></div>`}
-function reportTable(headers,rows,classes=''){return `<div class="report-table-wrap"><table class="report-table ${classes}"><thead><tr>${headers.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`}
-function reportSummaryHtml(d){
-  const b=d.expense.budget,cashOver=b.cashOutflow>b.thp,consumptionSub=b.comparison?`Plan ${reportMoney(b.consumptionPlan)} · ${reportPlanDeltaText(b.consumption,b.consumptionPlan)}`:'Gold/work travel excluded; sinking excluded',surplusSub=b.comparison?`Actual basis · Plan ${reportMoney(b.postInvestmentSurplusPlan)}`:'Actual basis; negative shown';
-  return `<section class="report-section"><h2>Executive Summary</h2><div class="report-kpi-grid">${reportKpi(d.basis.portfolioLabel,reportMoney(d.ending),d.basis.type==='interim'?'Updated Forecast basis':d.basis.type==='final'?'Confirmed closing snapshot':'Available month-end basis')}${reportKpi(d.basis.growthLabel,reportMoney(d.growth),reportPct(d.growthPct),d.growth>=0?'pos':'neg')}${reportKpi('Total Income',reportMoney(d.actualIncome),d.basis.type==='interim'?'Actual recorded to date':'Actual recorded')}${reportKpi('Consumption',reportMoney(b.consumption),consumptionSub,'neg')}${reportKpi('Total cash outflow',reportMoney(b.cashOutflow),`THP ${reportMoney(b.thp)}${cashOver?' · OVER':' · OK'}`,cashOver?'neg':'')}${reportKpi('Net cash flow',reportMoney(d.actualNet),'Income − expenses − contribution',d.actualNet>=0?'pos':'neg')}${reportKpi('Surplus after investing',reportMoney(b.postInvestmentSurplusActual),surplusSub,b.postInvestmentSurplusActual>=0?'pos':'neg')}${reportKpi('Outstanding Receivables',reportMoney(d.receivables.closing),`${d.receivables.openCount} open item(s)`)}</div></section>`;
-}
-function reportOtherIncomeDrilldown(d){
-  const otherRows=d.incomeRows.filter(r=>r.actual>0&&(key(r.id).includes('other')||key(r.label).includes('other income')));
-  if(!otherRows.length)return'';
-  const otherIds=new Set(otherRows.map(r=>key(r.id))),items={};
-  transactions(d.month).filter(t=>key(t.transaction_type)==='income'&&otherIds.has(key(t.category_id))).forEach(t=>{
-    const note=String(t.note||'Unspecified other income').trim()||'Unspecified other income',k=key(note);
-    items[k]=items[k]||{label:note,amount:0,count:0};items[k].amount+=n(t.amount);items[k].count++;
-  });
-  const grouped=Object.values(items).sort((a,b)=>b.amount-a.amount),total=grouped.reduce((s,x)=>s+x.amount,0);
-  if(!total)return'';
-  const rows=grouped.map(x=>`<tr><td>${esc(x.label)}${x.count>1?`<small>${x.count} recorded entries</small>`:''}</td><td class="num">${reportMoney(x.amount)}</td><td class="num">${(x.amount/total*100).toFixed(1)}%</td></tr>`);
-  rows.push(`<tr class="total"><td>Total Other Income</td><td class="num">${reportMoney(total)}</td><td class="num">100.0%</td></tr>`);
-  const top=grouped.slice(0,2).map(x=>`${x.label} (${reportMoney(x.amount)})`).join(' and ');
-  const planned=otherRows.reduce((s,r)=>s+r.planned,0),variance=total-planned;
-  const narrative=`Other Income contributed ${reportMoney(total)} during the reporting period${variance!==0?`, creating ${variance>=0?'a positive':'a negative'} variance of ${reportMoney(Math.abs(variance))} versus plan`:''}${top?`. The main driver${grouped.length>1?'s were':' was'} ${top}`:''}. Treat these items as note-based explanations of income variance, not recurring income unless they are expected to repeat.`;
-  return `<h3>Other Income Breakdown</h3>${reportTable(['Other Income Detail / Note','Amount','Share'],rows)}<div class="report-insight"><strong>Income Driver Insight</strong><p>${esc(narrative)}</p></div>`;
-}
 
-function reportIncomeQualityData(d){
-  const recurringCategoryIds=new Set(['salary','deposito_return','sbn_existing_coupon','sr025_coupon','sbr015_coupon']);
-  const nonRecurringCategoryIds=new Set(['other_income','sppd','aga_cuti_bakti','aga_thr','insentif_tw','jasop_t1','jasop_t2','shu_meugang']);
-  const tx=transactions(d.month).filter(t=>key(t.transaction_type)==='income'&&!reportIsValuationIncomeCategory(t.category_id));
-  const buckets={recurring:{label:'Recurring Income',amount:0,items:{}},nonRecurring:{label:'Non-Recurring Income',amount:0,items:{}},unclassified:{label:'Unclassified Income',amount:0,items:{}}};
-  tx.forEach(t=>{
-    const id=key(t.category_id),note=key(t.note),amount=n(t.amount);
-    let bucket='unclassified';
-    if(recurringCategoryIds.has(id))bucket='recurring';
-    else if(nonRecurringCategoryIds.has(id)||id.includes('other'))bucket='nonRecurring';
-    else if(/bonus|shu|meugang|thr|allowance|tunjangan|hadiah|refund|reimburse|cashback|uang makan/.test(note))bucket='nonRecurring';
-    const label=bucket==='nonRecurring'&&id==='other_income'&&String(t.note||'').trim()?String(t.note).trim():displayCat(id);
-    const k=key(label)||id;
-    buckets[bucket].amount+=amount;
-    buckets[bucket].items[k]=buckets[bucket].items[k]||{label,amount:0,count:0};
-    buckets[bucket].items[k].amount+=amount;buckets[bucket].items[k].count++;
-  });
-  const total=Object.values(buckets).reduce((s,b)=>s+b.amount,0),regularExpense=d.expense.regularActual||0;
-  const recurringCoverage=regularExpense?buckets.recurring.amount/regularExpense*100:0;
-  return{...buckets,total,regularExpense,recurringCoverage};
-}
-function reportIncomeQualityHtml(d){
-  const qd=reportIncomeQualityData(d);if(!qd.total)return'';
-  const rows=['recurring','nonRecurring','unclassified'].filter(k=>qd[k].amount>0).map(k=>`<tr><td>${esc(qd[k].label)}</td><td class="num">${reportMoney(qd[k].amount)}</td><td class="num">${(qd[k].amount/qd.total*100).toFixed(1)}%</td></tr>`);
-  rows.push(`<tr class="total"><td>Total Income</td><td class="num">${reportMoney(qd.total)}</td><td class="num">100.0%</td></tr>`);
-  const topNon=Object.values(qd.nonRecurring.items).sort((a,b)=>b.amount-a.amount).slice(0,2).map(x=>`${x.label} (${reportMoney(x.amount)})`).join(' and ');
-  const quality=qd.nonRecurring.amount>qd.recurring.amount?'mainly non-recurring':'mainly recurring';
-  const narrative=`Income quality is ${quality}: recurring income represents ${(qd.recurring.amount/qd.total*100).toFixed(1)}% of total income, while non-recurring income represents ${(qd.nonRecurring.amount/qd.total*100).toFixed(1)}%. Recurring income covers ${qd.regularExpense?qd.recurringCoverage.toFixed(1)+'% of regular expenses':'regular expense coverage is not available'}${topNon?`. Main non-recurring driver${Object.keys(qd.nonRecurring.items).length>1?'s':' was'}: ${topNon}`:''}. Do not treat non-recurring income as repeatable monthly capacity unless it is expected to recur.`;
-  return `<h3>Income Quality Analysis</h3><div class="report-chart-card"><div class="report-chart-wrap"><canvas id="incomeQualityChart"></canvas></div></div>${reportTable(['Income Type','Amount','Share'],rows,'report-quality-table')}<div class="report-insight"><strong>Income Quality Insight</strong><p>${esc(narrative)}</p></div>`;
-}
-function reportSavingsSurplusData(d){
-  const qd=reportIncomeQualityData(d);
-  const totalIncome=d.actualIncome||0,totalExpense=d.expense.total||0,regularExpense=d.expense.regularActual||0,investment=d.actualInvestment||0,recurringIncome=qd.recurring.amount||0;
-  const grossSurplus=totalIncome-totalExpense,recurringSurplus=recurringIncome-regularExpense,postInvestmentGap=totalIncome-totalExpense-investment;
-  const totalSavingsRate=totalIncome?grossSurplus/totalIncome*100:0,recurringSavingsRate=recurringIncome?recurringSurplus/recurringIncome*100:0;
-  let status='healthy',statusText='Income covered expenses and investment contribution.';
-  if(postInvestmentGap<0){status='tight';statusText='Investment contribution exceeded monthly surplus and used existing cash.';}
-  else if(recurringSurplus<0){status='tight';statusText='Recurring income did not fully cover regular expenses.';}
-  else if(recurringSavingsRate<10){status='review';statusText='Recurring surplus is positive but thin.';}
-  return{totalIncome,totalExpense,regularExpense,investment,recurringIncome,grossSurplus,recurringSurplus,postInvestmentGap,totalSavingsRate,recurringSavingsRate,status,statusText};
-}
-function reportSavingsSurplusHtml(d){
-  const s=reportSavingsSurplusData(d);
-  const rows=[
-    `<tr><td>Total income</td><td class="num">${reportMoney(s.totalIncome)}</td></tr>`,
-    `<tr><td>Total expenses</td><td class="num neg">${reportMoney(s.totalExpense)}</td></tr>`,
-    `<tr><td>Investment contribution</td><td class="num">${reportMoney(s.investment)}</td></tr>`,
-    `<tr><td>Recurring income</td><td class="num">${reportMoney(s.recurringIncome)}</td></tr>`,
-    `<tr><td>Regular expenses</td><td class="num neg">${reportMoney(s.regularExpense)}</td></tr>`
-  ];
-  const narrative=`Total savings rate measures headline surplus after all expenses. Recurring savings rate excludes one-off income and compares regular income against regular expenses. ${s.statusText}`;
-  return `<h3>Savings & Investable Surplus</h3><div class="report-mini-grid">${reportKpi('Total Savings Rate',`${s.totalSavingsRate.toFixed(1)}%`,`${reportMoney(s.grossSurplus)} surplus after expenses`,s.grossSurplus>=0?'pos':'neg')}${reportKpi('Recurring Savings Rate',`${s.recurringSavingsRate.toFixed(1)}%`,`${reportMoney(s.recurringSurplus)} recurring surplus`,s.recurringSurplus>=0?'pos':'neg')}${reportKpi('Gross Investable Surplus',reportMoney(s.grossSurplus),'Total income − total expenses',s.grossSurplus>=0?'pos':'neg')}${reportKpi('Post-Investment Cash Gap',reportMoney(s.postInvestmentGap),'Income − expenses − contribution',s.postInvestmentGap>=0?'pos':'neg')}</div>${reportTable(['Savings bridge item','Amount'],rows,'report-quality-table')}<div class="report-insight"><strong>Savings & Surplus Insight</strong><p>${esc(narrative)}</p></div>`;
-}
 
-function reportBonusAllocationHtml(d){
-  const qd=reportIncomeQualityData(d),s=reportSavingsSurplusData(d),oneOff=qd.nonRecurring.amount||0;
-  if(oneOff<=0)return'';
-  const investmentAllocation=Math.min(oneOff,Math.max(0,s.investment));
-  const retainedSurplus=Math.min(Math.max(0,oneOff-investmentAllocation),Math.max(0,s.postInvestmentGap));
-  const consumedOrOffset=Math.max(0,oneOff-investmentAllocation-retainedSurplus);
-  const rows=[
-    `<tr><td>Non-recurring income identified</td><td class="num">${reportMoney(oneOff)}</td><td>Bonus, SHU, allowances or other one-off notes</td></tr>`,
-    `<tr><td>Capital allocation to investments</td><td class="num">${reportMoney(investmentAllocation)}</td><td>Observed investment contribution during the month</td></tr>`,
-    `<tr><td>Retained surplus after investment</td><td class="num">${reportMoney(retainedSurplus)}</td><td>Income left after expenses and investment contribution</td></tr>`,
-    `<tr><td>Absorbed by expenses / other cash needs</td><td class="num">${reportMoney(consumedOrOffset)}</td><td>Residual one-off income not covered by the two buckets above</td></tr>`
-  ];
-  const oneOffDrivers=Object.values(qd.nonRecurring.items).sort((a,b)=>b.amount-a.amount).slice(0,3).map(x=>`${x.label} (${reportMoney(x.amount)})`).join(', ');
-  const investmentShare=oneOff?investmentAllocation/oneOff*100:0,retainedShare=oneOff?retainedSurplus/oneOff*100:0;
-  const narrative=`Non-recurring income totalled ${reportMoney(oneOff)}${oneOffDrivers?`, mainly from ${oneOffDrivers}`:''}. About ${investmentShare.toFixed(1)}% of one-off income is matched by investment contribution and ${retainedShare.toFixed(1)}% remains as post-investment surplus. Treat the remaining amount as consumed by expenses, commitments, or cash-balance movements unless you intentionally allocate it to reserve or sinking funds.`;
-  return `<h3>Bonus Allocation Insight</h3><div class="report-mini-grid">${reportKpi('One-Off Income',reportMoney(oneOff),'Non-recurring income identified','blue')}${reportKpi('To Investments',reportMoney(investmentAllocation),`${investmentShare.toFixed(1)}% of one-off income`,investmentAllocation>0?'pos':'')}${reportKpi('Retained Surplus',reportMoney(retainedSurplus),`${retainedShare.toFixed(1)}% after investment`,retainedSurplus>=0?'pos':'')}${reportKpi('Other Absorption',reportMoney(consumedOrOffset),'Expenses / cash needs',consumedOrOffset>0?'warn':'')}</div>${reportTable(['Allocation view','Amount','Interpretation'],rows,'report-quality-table')}<div class="report-insight"><strong>Bonus Allocation Insight</strong><p>${esc(narrative)}</p></div>`;
-}
-function reportIncomeHtml(d){
-  const rows=d.incomeRows.map(r=>`<tr><td>${esc(r.label)}</td><td class="num">${reportMoney(r.planned)}</td><td class="num">${reportMoney(r.actual)}</td><td class="num ${r.variance>=0?'pos':'neg'}">${reportSigned(r.variance)}</td></tr>`);
-  rows.push(`<tr class="total"><td>Total Income</td><td class="num">${reportMoney(d.incomeRows.reduce((s,r)=>s+r.planned,0))}</td><td class="num">${reportMoney(d.actualIncome)}</td><td class="num">${reportSigned(d.actualIncome-d.incomeRows.reduce((s,r)=>s+r.planned,0))}</td></tr>`);
-  return `<section class="report-section"><h2>Income Analysis</h2><p class="report-caption">Planned versus actual genuine income. Internal transfers and investment valuation changes are not classified as income.</p>${reportTable(['Income Category','Planned','Actual','Variance'],rows)}${reportIncomeQualityHtml(d)}${reportSavingsSurplusHtml(d)}${reportBonusAllocationHtml(d)}${reportOtherIncomeDrilldown(d)}</section>`;
-}
-function reportExpenseNarrative(e){
-  const dominant=e.incidentalItems[0],variance=e.regularBudget-e.regularActual,cluster=e.clusters?.[0],repeat=e.repeats[0];
-  let text=e.budgetComparisonAvailable?`Total personal expenses are ${reportMoney(e.total)}. Regular budget performance is ${variance>=0?`${reportMoney(variance)} below budget`:`${reportMoney(Math.abs(variance))} above budget`}.`:`Total personal expenses are ${reportMoney(e.total)}. ${budgetBoundaryNote()}`;
-  if(e.budgetComparisonAvailable&&e.incidental>0)text+=` Incidental spending of ${reportMoney(e.incidental)} is shown separately${dominant?`, led by ${dominant.label} (${reportMoney(dominant.amount)})`:''}.`;
-  if(cluster)text+=` Event-style note cluster detected: ${cluster.label} totals ${reportMoney(cluster.amount)} across ${cluster.count} transactions.`;
-  else if(repeat)text+=` Repeated note pattern: ${repeat.label} appears ${repeat.count} times, totalling ${reportMoney(repeat.amount)}.`;
-  if(e.unclear.length)text+=` ${e.unclear.length} item(s) have blank or unclear descriptions and may reduce analysis quality.`;
-  return text;
-}
-function reportExpenseCompositionHtml(e){
-  const total=e.budget.consumption,rows=e.budget.centreList.filter(c=>c.consumption!==0).map(c=>`<tr><td>${esc(c.label)}</td><td class="num">${reportMoney(c.consumption)}</td><td class="num">${total?`${(c.consumption/total*100).toFixed(1)}%`:'—'}</td></tr>`);
-  if(rows.length)rows.push(`<tr class="total"><td>Total Consumption</td><td class="num">${reportMoney(total)}</td><td class="num">100.0%</td></tr>`);
-  const clusterRows=(e.clusters||[]).map(c=>`<tr><td>${esc(c.label)}<small>${c.count} matching note${c.count>1?'s':''}</small></td><td class="num">${reportMoney(c.amount)}</td><td class="num">${e.total?`${(c.amount/e.total*100).toFixed(1)}%`:'—'}</td></tr>`);
-  const clusters=clusterRows.length?`<h3>Detected Expense Drivers</h3>${reportTable(['Driver Cluster','Amount','Share of Expenses'],clusterRows,'report-quality-table')}`:'';
-  const top=e.budget.centreList.filter(c=>c.consumption>0).sort((a,b)=>b.consumption-a.consumption)[0];
-  const narrative=top?`${top.label} is the largest consumption cost centre at ${reportMoney(top.consumption)}. Category details are shown as drill-down rows under each cost centre.`:'No consumption spending was recorded for this period.';
-  return `<h3>Cost Centre Composition</h3>${clusters}<div class="report-chart-card"><div class="report-chart-wrap"><canvas id="expenseCompositionChart"></canvas></div></div>${rows.length?reportTable(['Cost Centre','Consumption','Share'],rows,'report-quality-table'):'<p class="report-caption">No consumption expenses recorded.</p>'}<div class="report-insight"><strong>Cost Centre Insight</strong><p>${esc(narrative)}</p></div>`;
-}
-function reportCostCentreBreakdownHtml(data){
-  const showPlan=data.comparison;
-  const rows=data.centreList.map(c=>{const variance=c.plan-c.consumption,over=showPlan&&c.plan>0&&c.consumption>c.plan;return `<tr><td>${esc(c.label)}</td><td class="num">${reportMoney(c.consumption)}</td><td class="num">${reportMoney(c.cashOutflow)}</td>${showPlan?`<td class="num">${reportMoney(c.plan)}</td><td class="num ${over?'neg':'pos'}">${reportSigned(variance)}</td>`:''}</tr>`});
-  const totalRow=`<tr class="total"><td>Total</td><td class="num">${reportMoney(data.consumption)}</td><td class="num">${reportMoney(data.cashOutflow)}</td>${showPlan?`<td class="num">${reportMoney(data.consumptionPlan)}</td><td class="num ${data.consumptionPlan-data.consumption>=0?'pos':'neg'}">${reportSigned(data.consumptionPlan-data.consumption)}</td>`:''}</tr>`;
-  const tables=reportTable(showPlan?['Cost Centre','Consumption','Cash Outflow','Plan','Variance']:['Cost Centre','Consumption','Cash Outflow'],[...rows,totalRow],'report-quality-table');
-  const drill=data.centreList.map(c=>{const cats=Object.values(c.categories).filter(x=>x.actual||x.cashOutflow||x.plan||x.cashPlan).sort((a,b)=>(b.cashOutflow||b.actual+b.plan)-(a.cashOutflow||a.actual+a.plan));const catRows=cats.map(x=>`<tr><td>${esc(x.label)}<small>${x.consumption?'Consumption':'Non-consumption cash outflow'}</small></td><td class="num">${reportMoney(x.cashOutflow||x.actual)}</td>${showPlan?`<td class="num">${reportMoney(x.plan||x.cashPlan||0)}</td>`:''}</tr>`);return `<h4>${esc(c.label)} category drill-down</h4>${catRows.length?reportTable(showPlan?['Category','Actual','Plan']:['Category','Actual'],catRows,'report-quality-table'):'<p class="report-caption">No category rows.</p>'}`}).join('');
-  return `<h3>Cost Centre Breakdown</h3>${tables}${drill}`;
-}
-function reportSinkingPanelHtml(data){const s=data.sinking;if(!s.funds.length)return'';const rows=s.funds.map(f=>`<tr><td>${esc(f.label)}</td><td class="num">${reportMoney(f.closing)}</td><td class="num">${reportMoney(f.setaside)}</td><td class="num ${f.draw<0?'neg':''}">${f.draw?reportMoney(Math.abs(f.draw)):'—'}</td><td>${f.nextDraw?`${esc(monthLabel(f.nextDraw.month))} · ${reportMoney(f.nextDraw.amount)}`:'—'}</td></tr>`);rows.push(`<tr class="total"><td>Total</td><td class="num">${reportMoney(s.closingTotal)}</td><td class="num">${reportMoney(s.setasideTotal)}</td><td class="num ${s.drawTotal<0?'neg':''}">${s.drawTotal?reportMoney(Math.abs(s.drawTotal)):'—'}</td><td>Set-asides are allocations, not consumption</td></tr>`);return `<h3>Sinking Fund Panel</h3>${reportTable(['Fund','Balance','This Month Set-Aside','This Month Draw','Next Expected Draw'],rows,'report-quality-table')}<div class="report-note">A set-aside reduces available cash but is not consumption expense. Only draws are spending.</div>`}
-function reportExpenseDrilldownHtml(item){
-  const itemRows=item.items.map(x=>`<tr><td>${esc(x.label)}${x.count>1?`<small>${x.count} recorded entries</small>`:''}</td><td class="num">${reportMoney(x.amount)}</td><td class="num">${item.actual?`${(x.amount/item.actual*100).toFixed(1)}%`:'—'}</td></tr>`);
-  itemRows.push(`<tr class="total"><td>Total ${esc(item.label)}</td><td class="num">${reportMoney(item.actual)}</td><td class="num">100.0%</td></tr>`);
-  const status=item.actual>item.budget?`Over budget by ${reportMoney(item.actual-item.budget)}`:`Below budget by ${reportMoney(item.budget-item.actual)}`;
-  const title=item.mode==='installment'?'Installment Analysis':item.mode==='rizka'?'Rizka Analysis':`${item.label} — Over-Budget Analysis`;
-  let extra='';
-  if(item.mode==='installment')extra=`<div class="report-highlight-card"><strong>Credit Card Expense Subtotal</strong><span>${reportMoney(item.ccTotal)}</span><small>${item.ccItems.length?item.ccItems.map(x=>esc(x.label)).join(' + '):'No credit-card note identified for this month.'}</small></div>`;
-  if(item.mode==='rizka'&&item.relatedIncidentalTotal>0)extra=`<div class="report-note">Additional Rizka-related incidental spending recorded separately: <strong>${reportMoney(item.relatedIncidentalTotal)}</strong> (${item.relatedIncidental.map(x=>esc(x.label)).join(', ')}). This amount remains excluded from regular Rizka budget performance.</div>`;
-  return `<div class="report-drilldown"><div class="report-drilldown-head"><h4>${esc(title)}</h4><span class="${item.actual>item.budget?'neg':'pos'}">${esc(status)}</span></div>${reportTable(['Detail / Note','Amount','Share'],itemRows)}${extra}</div>`;
-}
-function reportExpenseHtml(d){
-  const e=d.expense,b=e.budget;
-  const cashOver=b.cashOutflow>b.thp;
-  const cashWithdrawActual=b.byCategory.cash_withdrawal?.cashOutflow||0, cashWithdrawPlan=planAmount(d.month,'expenses','cash_withdrawal');
-  const ccActual=b.byCategory.credit_card?.cashOutflow||0, ccPlan=planAmount(d.month,'expenses','credit_card');
-  const major=e.major.map(x=>`<li><strong>${esc(x.category)}</strong> — ${esc(x.note)}: ${reportMoney(x.amount)}</li>`).join('');
-  const boundary=!e.budgetComparisonAvailable?`<div class="report-note">${esc(budgetBoundaryNote())}</div>`:'';
-  const envelopeKpis=e.budgetComparisonAvailable?`${reportKpi('Cash / E-wallet',reportMoney(cashWithdrawActual),`Envelope ${reportMoney(cashWithdrawPlan)} ${cashWithdrawPlan&&cashWithdrawActual>cashWithdrawPlan?'· OVER':''}`,cashWithdrawPlan&&cashWithdrawActual>cashWithdrawPlan?'neg':'')}${reportKpi('Credit Card Settlement',reportMoney(ccActual),`Envelope ${reportMoney(ccPlan)} ${ccPlan&&ccActual>ccPlan?'· OVER':''}`,ccPlan&&ccActual>ccPlan?'neg':'')}`:'';
-  return `<section class="report-section"><h2>Expense Analysis</h2>${boundary}<div class="report-mini-grid">${reportKpi('Consumption',reportMoney(b.consumption),b.comparison?`Plan ${reportMoney(b.consumptionPlan)} · ${reportPlanDeltaText(b.consumption,b.consumptionPlan)}`:'Actual consumption','neg')}${reportKpi('Total cash outflow',reportMoney(b.cashOutflow),`THP ${reportMoney(b.thp)} ${cashOver?'· OVER':'· OK'}`,cashOver?'neg':'')}${reportKpi('Sinking set-aside',reportMoney(b.sinking.setasideTotal),'Envelope allocation, not consumption','blue')}${reportKpi('Surplus after investing',reportMoney(b.postInvestmentSurplusActual),b.comparison?`Actual basis · Plan ${reportMoney(b.postInvestmentSurplusPlan)}`:'Actual basis; negative is shown, not suppressed',b.postInvestmentSurplusActual>=0?'pos':'neg')}${envelopeKpis}</div>${reportExpenseCompositionHtml(e)}${reportCostCentreBreakdownHtml(b)}${reportSinkingPanelHtml(b)}<div class="report-insight"><strong>Note-Based Spending Insight</strong><p>${esc(reportExpenseNarrative(e))}</p>${major?`<ul>${major}</ul>`:''}</div></section>`;
-}
-function reportCardPaymentsHtml(d){
-  if(!d.card.available&&!d.card.paid)return '';
-  return `<h3>Paid to credit cards</h3>${reportTable(['Outside spending','Amount'],[`<tr class="total"><td>Paid to credit cards</td><td class="num">${reportMoney(d.card.paid)}</td></tr>`,`<tr><td>of which for bills from before the start</td><td class="num">${reportMoney(d.card.paidOld)}</td></tr>`],'report-quality-table')}<p class="report-caption">Payments are transfers. Each purchase already counts as spending on its own date${d.basis.type==='interim'?'. Recorded so far this month':''}.</p>`;
-}
-function reportCashHtml(d){
-  const rows=d.cash.map(r=>`<tr><td>${esc(r.label)}<small>${esc(r.status)}</small></td><td class="num">${reportMoney(r.opening)}</td><td class="num pos">${reportMoney(r.income+r.settlementIn+r.reimbursementIn+r.transferIn+r.reallocationIn)}</td><td class="num neg">${reportMoney(r.expense+r.investment+r.receivableOut+r.transferOut+r.reallocationOut)}</td><td class="num">${reportMoney(r.ending)}</td><td>${esc(r.status)}</td></tr>`);
-  const totalOpen=d.cash.reduce((s,r)=>s+r.opening,0),totalEnd=d.cash.reduce((s,r)=>s+r.ending,0);
-  rows.push(`<tr class="total"><td>Total Liquid Cash</td><td class="num">${reportMoney(totalOpen)}</td><td class="num">—</td><td class="num">—</td><td class="num">${reportMoney(totalEnd)}</td><td>Internal transfers eliminated</td></tr>`);
-  return `<section class="report-section"><h2>Cash Movement & Reconciliation</h2><p class="report-caption">Account-level movements include internal transfers and reallocation cash legs; consolidated interpretation excludes both as income, expense or portfolio growth.</p>${reportTable(['Account','Opening','Inflows','Outflows','Ending','Status'],rows)}${reportCardPaymentsHtml(d)}<div class="report-note">Receivable settlements, split-bill reimbursements and reallocations can move cash but are asset-form movements, not income.</div></section>`;
-}
-function reportInvestmentHtml(d){
-  const rows=d.investment.rows.map(r=>`<tr><td>${esc(r.label)}<small>${esc(r.basisLabel)}</small></td><td class="num">${reportMoney(r.opening)}</td><td class="num">${reportMoney(r.contribution)}</td><td class="num ${r.reallocation>=0?'pos':'neg'}">${r.reallocation?reportSigned(r.reallocation):'—'}</td><td class="num">${reportMoney(r.cashIncome)}</td><td class="num ${r.valuation>=0?'pos':'neg'}">${reportSigned(r.valuation)}</td><td class="num">${reportMoney(r.ending)}</td></tr>`);
-  return `<section class="report-section"><h2>Investment contribution & Return</h2><div class="report-mini-grid report-investment-kpis">${reportKpi('Investment contribution',reportMoney(d.investment.contribution),'New-savings contribution only','blue')}${reportKpi(d.basis.type==='interim'?'Updated Forecast Cash Investment Income':'Cash Investment Income',reportMoney(d.bridgeReturn.cashIncome),d.basis.type==='interim'?'Forecast-basis coupon / interest':'Recorded coupon / interest',d.bridgeReturn.cashIncome>=0?'pos':'')}${reportKpi(d.basis.type==='interim'?'Updated Forecast Valuation Gain / Loss':'Valuation Gain / Loss',reportMoney(d.bridgeReturn.valuation),d.basis.type==='interim'?'Reallocation excluded from return':'Reallocation excluded from valuation return',d.bridgeReturn.valuation>=0?'pos':'neg')}${reportKpi(d.basis.returnLabel,reportMoney(d.bridgeReturn.totalReturn),'Contribution and reallocation excluded',d.bridgeReturn.totalReturn>=0?'pos':'neg')}</div>${reportTable(['Instrument','Opening','Contribution','Reallocation','Cash Income','Valuation Gain/Loss','Ending'],rows)}${d.basis.type==='interim'?'<div class="report-note">Interim KPI values and portfolio reconciliation use the Updated Forecast basis. Instrument detail reflects recorded or available instrument values and may remain indicative until month-end confirmation.</div>':''}<div class="report-note">Reallocation is an asset-form movement and is excluded from investment contribution and return. BSI Gold uses the recorded buyback-value basis.</div></section>`;
-}
-function reportGrowthHtml(d){
-  const bridgeIncome=d.nonInvestmentIncome,rows=[
-    ['Opening Portfolio Value',d.opening,''],
-    [d.basis.type==='interim'?'Forecast Genuine Income (excluding investment return)':'Genuine Income (excluding investment return)',bridgeIncome,'pos'],
-    [d.basis.returnLabel,d.bridgeReturn.totalReturn,d.bridgeReturn.totalReturn>=0?'pos':'neg'],
-    [d.basis.type==='interim'?'Updated Forecast Personal Expenses':'Personal Expenses',-d.expenseBridge,'neg'],
-    ...(d.basis.type!=='interim'&&(d.card.bought||d.card.paid)?[['Bought on credit cards',d.card.bought,d.card.bought>=0?'pos':'neg'],['Paid to credit cards',-d.card.paid,'neg']]:[]),
-    [d.basis.portfolioLabel,d.ending,'total'],
-    ['Unexplained Variance',d.variance,Math.abs(d.variance)<=1?'pos':'neg']
-  ].map(([label,value,cls])=>`<tr class="${cls==='total'?'total':''}"><td>${esc(label)}</td><td class="num ${cls==='pos'?'pos':cls==='neg'?'neg':''}">${label==='Opening Portfolio Value'||label===d.basis.portfolioLabel?reportMoney(value):reportSigned(value)}</td></tr>`);
-  return `<section class="report-section"><h2>Portfolio Growth Reconciliation</h2>${reportTable(['Movement','Amount'],rows,'report-bridge')}${d.basis.type!=='interim'&&(d.card.bought||d.card.paid)?'<p class="report-caption">Card purchases are spending on the day they are made, but only a payment lowers your cash. The two credit card lines correct for that.</p>':''}<div class="report-status-line ${d.reconcileStatus==='Variance Detected'?'bad':'warn'}"><strong>${esc(d.reconcileStatus)}</strong><span>${d.basis.type==='final'?'Final report variance must be reviewed if non-zero.':'Values remain subject to reporting-basis confirmation.'}</span></div><p class="report-caption">Internal cash transfers, portfolio reallocations, investment contributions funded from cash, reimbursements and receivable repayments are excluded from growth because they only change asset form.${d.basis.type==='interim'?' Updated Forecast Personal Expenses include the regular spending forecast basis plus actual incidental expenses recorded to date.':''}</p></section>`;
-}
-function reportReceivablesHtml(d){
-  const r=d.receivables,rows=r.rows.map(x=>`<tr><td>${esc(x.label)}<small>${esc(x.type)}</small></td><td class="num">${reportMoney(x.opening)}</td><td class="num">${reportMoney(x.newAmount)}</td><td class="num">${reportMoney(x.received)}</td><td class="num">${reportMoney(x.closing)}</td><td>${esc(x.status)}</td></tr>`);
-  rows.push(`<tr class="total"><td>Total Receivables</td><td class="num">${reportMoney(r.opening)}</td><td class="num">${reportMoney(r.newAmount)}</td><td class="num">${reportMoney(r.received)}</td><td class="num">${reportMoney(r.closing)}</td><td>${r.openCount} open item(s)</td></tr>`);
-  return `<section class="report-section"><h2>Receivables & Split-Bill Reimbursements</h2>${reportTable(['Item','Opening','New','Received','Closing','Status'],rows)}<p class="report-caption">Receivables remain portfolio assets while outstanding. Settlements and reimbursements are not income; your share of a split bill is reflected in expenses.</p></section>`;
-}
-function reportReadinessHtml(d){
-  const required=snapshotReadinessItems(d.month),confirmation=snapshotConfirmationItems(d.month),items=[...required,...confirmation];
-  const rows=items.map(x=>`<div class="report-check ${x.ok?'done':'pending'}"><span class="check ${x.ok?'done':''}">${x.ok?uiIcon('check'):''}</span><span>${esc(x.label)}</span><strong>${x.ok?'Complete':'Pending'}</strong></div>`).join('');
-  const variance=d.cash.filter(r=>r.status==='Unaccounted').map(r=>`<div class="alert">${esc(r.label)}: ${unaccountedText(r.variance)}${shortfallCounts(r.id,d.month,r.variance)?', counted as spending':''}.</div>`).join('');
-  return `<section class="report-section"><h2>Month-End Readiness / Status Information</h2><div class="report-status-card ${d.basis.badge}"><strong>${esc(d.basis.title)}</strong><p>${esc(d.basis.explanation)}</p></div><div class="report-checklist">${rows}</div>${variance||''}<p class="report-caption">This report is read-only. Complete data-entry and closing activities through the existing PortOS workflows outside this report.</p></section>`;
-}
-function renderMonthlyReport(){
-  const cfg=S.report,d=monthlyReportData(cfg.month),focused=cfg.type==='focused',section=id=>cfg.sections.includes(id);
-  const blocks=[section('summary')?reportSummaryHtml(d):'',section('income')?reportIncomeHtml(d):'',section('expense')?reportExpenseHtml(d):'',section('cash')?reportCashHtml(d):'',section('investment')?reportInvestmentHtml(d):'',section('growth')?reportGrowthHtml(d):'',section('receivables')?reportReceivablesHtml(d):'',section('readiness')?reportReadinessHtml(d):''].join('');
-  $('page').innerHTML=`<div class="monthly-report"><div class="report-toolbar no-print"><button class="small-btn" id="backToMonthly">${uiIcon('chevronLeft')} Back to Monthly</button><button class="small-btn primary" id="printReport">Print / Save as PDF</button></div><header class="report-header"><div><div class="report-brand">Port<span>OS</span> · Monthly Financial & Portfolio Report</div><h1>${esc(focused?cfg.title:d.basis.title)}</h1><div class="report-meta"><span>Reporting period: <strong>${esc(monthLabel(cfg.month))}</strong></span><span>Basis: <strong>${esc(d.basis.title)}</strong></span><span>Generated: <strong>${esc(reportGeneratedDate())}</strong></span></div></div><span class="badge ${d.basis.badge}">${esc(focused?'Focused Report':d.basis.type==='final'?'Final':'Read-only')}</span></header><div class="report-banner ${d.basis.badge}"><strong>${esc(d.basis.title)}</strong><span>${esc(d.basis.explanation)}</span></div>${focused?'<div class="report-focus-disclaimer">Focused report: presents selected analysis only and is not a complete monthly financial report.</div>':''}${blocks}<footer class="report-footer">PortOS · Private Monthly Financial Report · Report-basis values shown as labelled above</footer></div>`;
-  $('backToMonthly').onclick=closeMonthlyReport;$('printReport').onclick=printMonthlyReport;drawReportCharts(d);
-}
-function refreshReportPrintCharts(){return new Promise(resolve=>{requestAnimationFrame(()=>{qa('.report-chart-wrap canvas').forEach(canvas=>{try{let img=canvas.parentElement.querySelector('.report-print-chart');if(!img){img=document.createElement('img');img.className='report-print-chart';canvas.parentElement.appendChild(img)}img.alt='Report chart';img.src=canvas.toDataURL('image/png')}catch{}});resolve()})})}
-async function printMonthlyReport(){await refreshReportPrintCharts();setTimeout(()=>window.print(),60)}
-function drawReportCharts(d){
-  if(!window.Chart)return;
-  const canvas=$('incomeQualityChart');
-  if(canvas){
-    const qd=reportIncomeQualityData(d),labels=[],values=[];
-    [['Recurring Income',qd.recurring.amount],['Non-Recurring Income',qd.nonRecurring.amount],['Unclassified Income',qd.unclassified.amount]].forEach(x=>{if(x[1]>0){labels.push(x[0]);values.push(x[1])}});
-    if(values.length)S.charts.incomeQuality=new Chart(canvas,{type:'doughnut',data:{labels,datasets:[{data:values,backgroundColor:[cssToken('--accent'),cssToken('--ink-3'),cssToken('--accent-soft')]}]},options:{responsive:true,maintainAspectRatio:false,animation:false,cutout:'58%',plugins:{legend:{position:'bottom',labels:{boxWidth:12,usePointStyle:true}},tooltip:{callbacks:{label:c=>S.masked?`${c.label}: Rp ••••••`:`${c.label}: ${reportMoney(c.raw)} (${(c.raw/qd.total*100).toFixed(1)}%)`}}}}});
-  }
-  const expenseCanvas=$('expenseCompositionChart');
-  if(expenseCanvas){
-    const total=d.expense.budget.consumption,source=d.expense.budget.centreList.filter(c=>c.consumption>0),labels=source.map(c=>c.label),values=source.map(c=>c.consumption);
-    if(total>0)S.charts.expenseComposition=new Chart(expenseCanvas,{type:'doughnut',data:{labels,datasets:[{data:values,backgroundColor:[cssToken('--accent'),cssToken('--ink-3'),cssToken('--accent-soft'),'color-mix(in srgb, var(--accent) 60%, var(--surface))','color-mix(in srgb, var(--ink-3) 60%, transparent)','color-mix(in srgb, var(--accent) 35%, var(--surface))','color-mix(in srgb, var(--ink-3) 35%, transparent)','color-mix(in srgb, var(--accent) 20%, var(--surface))']}]},options:{responsive:true,maintainAspectRatio:false,animation:false,cutout:'58%',plugins:{legend:{position:'bottom',labels:{boxWidth:12,usePointStyle:true}},tooltip:{callbacks:{label:c=>S.masked?`${c.label}: Rp ••••••`:`${c.label}: ${reportMoney(c.raw)} (${(c.raw/total*100).toFixed(1)}%)`}}}}});
-  }
-  refreshReportPrintCharts();
-}
 
 
 function addMonths(month,offset){const [y,m]=month.split('-').map(Number);const d=new Date(Date.UTC(y,m-1+offset,1));return `${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,'0')}`}
-function spendKindData(month){const prior=[1,2,3].map(i=>addMonths(month,-i)).filter(m=>allMonths().includes(m));const bucket=m=>{const o={};expenseRows(m).forEach(t=>{const k=spendKindFor(t)||'unclassified',a=personalExpense(t);o[k]=(o[k]||0)+a});return o};const now=bucket(month),hist=prior.map(bucket);const ids=[...new Set([...SPEND_KINDS.map(x=>x[0]),...Object.keys(now)])];const rows=ids.map(id=>{const actual=now[id]||0,avg=hist.length?hist.reduce((v,h)=>v+(h[id]||0),0)/hist.length:0;return{id,label:spendKindLabel(id),actual,avg,delta:actual-avg,pct:avg>0?(actual-avg)/avg:null}}).filter(r=>r.actual>0||r.avg>0).sort((a,b)=>b.actual-a.actual);return{rows,total:rows.reduce((v,r)=>v+r.actual,0),priorCount:hist.length,partial:isCurrentMonth(month)}}
-function spendKindPanelHtml(month){const d=spendKindData(month);return `<div class="card spend-kind-card"><div class="card-head"><div><h3>Spending by kind</h3><p>What was purchased · compared with recent months</p></div></div><div class="spend-kind-scroll"><table class="spend-kind-table"><thead><tr><th>Kind</th><th>This month</th><th>${d.priorCount===3?'3-mo average':d.priorCount+'-mo average'}</th><th>Delta</th></tr></thead><tbody>${d.rows.map(r=>`<tr><td>${esc(r.label)}</td><td>${compact(r.actual)}</td><td>${compact(Math.round(r.avg))}</td><td class="${r.delta>0?'neg':r.delta<0?'pos':''}">${r.delta>0?'+':''}${compact(Math.round(r.delta))}</td></tr>`).join('')}</tbody></table></div>${d.partial?'<p class="spend-kind-note">Current month is still in progress; comparison is not like-for-like.</p>':''}</div>`}
-function sinkingSummaryLineHtml(month){const s=sinkingFundData(month);if(!s.funds.length)return '';const next=s.funds.map(f=>f.nextDraw?{...f.nextDraw,label:f.label}:null).filter(Boolean).sort((a,b)=>String(a.month).localeCompare(String(b.month)))[0];return `<div class="sinking-summary-line"><strong>Sinking funds</strong><span>${compact(s.closingTotal)} reserved</span><span>·</span><span>${next?`next draw: ${esc(next.label)}, ${monthLabel(next.month)}, ${compact(next.amount)}`:'no draw scheduled'}</span></div>`}
 
 const monthlyDetailsState={month:null,open:new Map()};
 function mfcSection(id,title,html,opened=false){
   const state=monthlyDetailsState.open.get(id);
   return `<details id="${id}" data-mfc-section class="adaptive-details mfc-details"${(state??opened)?' open':''}><summary>${title}</summary><div class="mfc-detail-body">${html}</div></details>`;
 }
-function mfcMoney(value){return Number.isFinite(value)?compact(value):'Unavailable'}
-function mfcPercent(value){return !Number.isFinite(value)?'Unavailable':S.masked?'••••':`${value.toFixed(1)}%`}
 // overTone: the fill class to use past 100%. Overshooting is bad for a spending
 // envelope ('bad') and good for a contribution target ('pos'), so the caller says which.
-function mfcProgress(percent,label,overTone=''){
-  if(S.masked||!Number.isFinite(percent))return '';
-  const v=Math.min(100,Math.max(0,percent));
-  const tone=percent>100&&overTone?` ${overTone}`:'';
-  return `<div class="bar-track mfc-progress" role="progressbar" aria-label="${label}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${v.toFixed(1)}"><div class="bar-fill${tone}" style="width:${v.toFixed(1)}%"></div></div>`;
-}
 // A value with its percentage beside it, over a bar. The shared shape of every command-centre card.
-function mfcMeter(value,percent,label,overTone='',caption=''){
-  // The tone is itself a disclosure, so it is dropped when masked: the allowance
-  // caption already hides whether the month is over or under.
-  const tone=!S.masked&&percent>100&&overTone?` ${overTone}`:'';
-  return `<div class="mfc-budget-summary"><div>${caption?`<p class="mfc-basis">${caption}</p>`:''}<div class="mfc-value">${value}</div></div>${Number.isFinite(percent)?`<strong class="mfc-budget-percent${tone}">${mfcPercent(percent)}</strong>`:''}</div>${mfcProgress(percent,label,overTone)}`;
-}
-function compositionBarsHtml(exp){
-  const source=(exp.costCentreList&&exp.costCentreList.length)
-    ?exp.costCentreList.map(x=>({label:x.label,amount:x.amount,share:x.share}))
-    :exp.list.map(x=>({label:displayCat(x.category),amount:x.amount,share:x.share}));
-  if(!source.length)return '<div class="card composition-card"><p>No spending recorded for this month.</p></div>';
-  const rows=source.slice().sort((a,b)=>b.amount-a.amount);
-  const peak=rows.reduce((m,x)=>Math.max(m,x.amount),0);
-  const bar=x=>{
-    const head=`<div class="composition-bar-head"><span>${esc(x.label)}</span><strong>${compact(x.amount)}</strong></div>`;
-    if(S.masked)return `<div class="composition-bar-row composition-bar-masked">${head}<span class="composition-bar-share">••••</span></div>`;
-    const width=peak>0?Math.max(0,x.amount/peak*100):0;
-    return `<div class="composition-bar-row">${head}<div class="bar-track composition-bar-track" role="img" aria-label="${esc(x.label)}: ${x.share.toFixed(1)} percent of recorded spending"><div class="bar-fill" style="width:${width.toFixed(1)}%"></div></div><span class="composition-bar-share">${x.share.toFixed(1)}%</span></div>`;
-  };
-  return `<div class="card composition-card"><p class="mfc-basis">Share of recorded spending · bar length is relative to the largest cost centre</p><div class="composition-bars">${rows.map(bar).join('')}</div></div>`;
-}
-function mfcTile(label,value){return `<div class="mfc-allowance-tile"><span>${label}</span><strong>${mfcMoney(value)}</strong></div>`}
-function mfcLine(label,value){return `<div class="mfc-line"><span>${label}</span><strong>${value}</strong></div>`}
-function mfcLink(target,text){return `<button type="button" class="small-btn mfc-link" data-mfc-target="${target}">${text}</button>`}
-function mfcCard(id,title,subtitle,body){
-  return `<article class="card mfc-card" data-mfc-card="${id}"><h3>${title}</h3><p class="mfc-basis">${subtitle}</p>${body}</article>`;
-}
-function mfcOverview(month,status,f,budget,rate){
-  // One lead card. Cash outflow, investment progress and forecast net were removed in
-  // 13.0.8.1: every figure they carried is already in Detailed monthly figures, and the
-  // percentages they added moved into the Budget framework subs.
-  const future=status==='future',past=status==='past';
-  let allowanceBody='';
-  if(month<'2026-12')allowanceBody='<p>Available from December 2026</p>';
-  else if(!rate.available||!rate.rows.length)allowanceBody='<p>No controllable spending plan</p>';
-  else{
-    if(future) allowanceBody=mfcLine('Planned controllable budget',mfcMoney(rate.budget));
-    else{
-      const budgetCaption=S.masked||rate.remain>=0?'Remaining budget':'Amount over budget';
-      const spendingPct=Number.isFinite(rate.budget)&&rate.budget>0&&Number.isFinite(rate.spent)?rate.spent/rate.budget*100:null;
-      allowanceBody=mfcMeter(mfcMoney(Math.abs(rate.remain)),spendingPct,'Controllable budget used','bad',budgetCaption);
-    }
-    if(status==='current')allowanceBody+=`<div class="mfc-allowance-tiles">${mfcTile(`Daily allowance · ${rate.days} ${rate.days===1?'day':'days'} left`,rate.daily)}</div>`;
-    allowanceBody+=mfcLink('mfc-spending','View spending-rate breakdown');
-  }
-  const allowance=mfcCard('allowance','Controllable spending allowance',future?'Future month plan':past?'Historical spending':'Current-month spending rate',allowanceBody);
-  return `<section id="mfc-centre" aria-labelledby="mfc-heading"><h2 class="section-title" id="mfc-heading">Financial command centre</h2><div class="mfc-grid mfc-grid-lead">${allowance}</div></section>`;
-}
 function mfcCapture(page,month){
   if(monthlyDetailsState.month!==month){monthlyDetailsState.month=month;monthlyDetailsState.open.clear();return null}
-  if(!page.querySelector('#mfc-centre'))return null;
+  if(!page.querySelector('#mfc-figures'))return null;
   for(const d of page.querySelectorAll('details[data-mfc-section]'))monthlyDetailsState.open.set(d.id,d.open);
-  for(const d of page.querySelectorAll('#mfc-expense details'))if(d.dataset.mfcNested)monthlyDetailsState.open.set(d.dataset.mfcNested,d.open);
   return window.scrollY;
 }
-function mfcBindMonthly(page,exp,scrollY){
-  for(const d of page.querySelectorAll('details[data-mfc-section]'))d.addEventListener('toggle',()=>{
-    if(!d.isConnected)return;
-    monthlyDetailsState.open.set(d.id,d.open);
-  });
-  const expense=$('mfc-expense');
-  if(expense)Array.from(expense.querySelectorAll('details')).forEach((d,i)=>{
-    const id=`expense-${i}`;d.dataset.mfcNested=id;
-    if(monthlyDetailsState.open.has(id))d.open=monthlyDetailsState.open.get(id);
-  });
-  for(const b of page.querySelectorAll('[data-mfc-target]'))b.onclick=()=>{
-    const destination=$(b.dataset.mfcTarget);
-    if(!destination)return;
-    destination.open=true;
-    destination.querySelector(':scope > summary')?.focus({preventScroll:true});
-    destination.scrollIntoView({block:'start',behavior:'instant'});
-  };
+function mfcBindMonthly(page,scrollY){
+  for(const d of page.querySelectorAll('details[data-mfc-section]'))d.addEventListener('toggle',()=>{if(d.isConnected)monthlyDetailsState.open.set(d.id,d.open)});
   if(scrollY!==null&&window.scrollY!==scrollY)window.scrollTo({left:0,top:scrollY,behavior:'instant'});
 }
-// Used on Monthly and on Cash accounts.
-function cashReconciliationHtml(month){
-  const liquid=monthlyLiquidBalances(month),unaccounted=unaccountedFor(month);
-  return `<div class="grid grid-2 mobile-kpi-grid">${Object.entries(liquid).map(([id,v])=>`<div class="card balance-card"><div class="card-head"><div><h3>${esc(displayAcc(id))}</h3><p>${v.confirmed?'Confirmed for selected month':`Calculated from ${monthLabel(v.anchor)}`}</p>${id in unaccounted?`<p>${unaccountedText(unaccounted[id])}${shortfallCounts(id,month,unaccounted[id])?', counted as spending':''}</p>`:''}</div></div><div class="metric-value">${compact(v.amount)}</div><div class="inline-actions"><button class="small-btn primary" data-balance="${esc(id)}">Update balance</button></div></div>`).join('')}</div>`;
-}
 function tidyBudgetLabels(){
-  qa('.budget-framework-card .metric-label').forEach(el=>{const labels={'Total Cash Outflow':'Total cash outflow','Sinking Set-Aside':'Sinking set-aside','Post-Investment Surplus':'Surplus after investing'};el.textContent=labels[el.textContent]||el.textContent});
+  qa('.budget-framework-card .metric-label').forEach(el=>{const labels={'Total Cash Outflow':'Total cash outflow','Post-Investment Surplus':'Surplus after investing'};el.textContent=labels[el.textContent]||el.textContent});
   qa('.budget-framework-card .metric-sub strong').forEach(el=>{if(el.textContent==='OK')el.textContent='within plan';else if(el.textContent==='OVER')el.textContent='over plan'});
 }
-// The analysis of a month: on Monthly, and on Spending analysis on a narrow screen.
-function analysisSectionsHtml(month,exp,rate){
-  const tx=transactions(month),sinking=sinkingSummaryLineHtml(month);
-  return `${month>='2026-12'?mfcSection('mfc-spending','Daily and weekly spending rate',spendingRateHtml(exp,rate)):''}
-  ${mfcSection('mfc-composition','Cost centre composition',compositionBarsHtml(exp))}
-  ${mfcSection('mfc-kind','Spending classification',spendKindPanelHtml(month))}
-  ${mfcSection('mfc-expense','Expense breakdown',`<div class="card expense-breakdown-card">${expenseBreakdownHtml(exp)}</div>`)}
-  ${mfcSection('mfc-income','Income breakdown',`<div class="card">${breakdown(tx.filter(t=>key(t.transaction_type)==='income'),'category_id')}</div>`)}
-  ${mfcSection('mfc-investment','Investments, transfers and reallocation',`<div class="card">${investmentTransferHtml(tx)}</div>`)}
-  ${sinking?mfcSection('mfc-sinking','Sinking funds',sinking):''}`;
-}
 function renderMonthly(){
-  const page=$('page'),month=S.month,f=monthlyForecast(month),exp=expenseComposition(month),budget=budgetFrameworkData(month),status=selectedMonthStatus(month),futureReport=reportMonthIsFuture(month);
-  const scrollY=mfcCapture(page,month),rate=spendingRateData(exp,month);
-  const figures=`<h3>Actual and forecast</h3><div class="grid grid-4 mobile-kpi-grid">${metric('Income',compact(f.actualIncome),`Forecast: ${compact(f.income)}`,f.actualIncome>=0?'pos':'')}${metric('Expenses',compact(f.actualExpense),`Forecast: ${compact(f.expense)}`)}${metric('Invested',compact(f.actualInvest),`Forecast: ${compact(f.invest)}`,'blue')}${metric('Net cash flow',compact(f.actualNet),`Forecast: ${compact(f.net)}`,f.actualNet>=0?'pos':'neg')}</div><h3>Budget framework</h3><div class="budget-framework-card">${budgetKpiHtml(budget)}</div>`;
-  const reconciliation=cashReconciliationHtml(month);
-  const overview=mfcOverview(month,status,f,budget,rate);
-  page.innerHTML=`<div class="page-header page-context"><div><p>${isCurrentMonth(month)?'In progress · actual activity plus remaining plan':'Monthly reporting view'}</p>${futureReport?'<p class="report-unavailable-note">Monthly reports are available only for the current month and completed months.</p>':''}</div><button class="small-btn primary" id="generateReport" ${futureReport?'disabled aria-disabled="true"':''}>Monthly report</button></div>
-  ${overview}
-  <section id="mfc-figures" aria-labelledby="mfc-figures-heading"><h2 class="section-title" id="mfc-figures-heading">Detailed monthly figures</h2>${figures}</section>
-  <section id="mfc-cash" aria-labelledby="mfc-cash-heading"><h2 class="section-title" id="mfc-cash-heading">Cash reconciliation</h2>${reconciliation}</section>
-  <section id="mfc-transactions" aria-labelledby="mfc-transactions-heading"><h2 class="section-title operational-title" id="mfc-transactions-heading">Recent transactions <span>Review · edit · delete</span></h2>${recentTransactionsHtml()}</section>
-  <section class="mfc-analysis" aria-labelledby="mfc-analysis-heading"><h2 class="section-title" id="mfc-analysis-heading">Detailed financial analysis</h2>
-  ${analysisSectionsHtml(month,exp,rate)}</section>`;
-  tidyBudgetLabels();
-  bindMonthNav();$('generateReport').onclick=openReportSetup;qa('[data-balance]').forEach(b=>b.onclick=()=>openBalance(b.dataset.balance));bindRecent();mfcBindMonthly(page,exp,scrollY);
+  const page=$('page'),month=S.month,f=monthlyForecast(month),budget=budgetFrameworkData(month),tx=transactions(month),scrollY=mfcCapture(page,month);
+  page.innerHTML=`<div class="page-header page-context"><div><p>${isCurrentMonth(month)?'In progress · actual activity plus remaining plan':'Monthly reporting view'}</p></div></div>
+  <section id="mfc-figures"><h2 class="section-title">Actual and forecast</h2><div class="grid grid-4 mobile-kpi-grid">${metric('Income',compact(f.actualIncome),`Forecast: ${compact(f.income)}`,f.actualIncome>=0?'pos':'')}${metric('Expenses',compact(f.actualExpense),`Forecast: ${compact(f.expense)}`)}${metric('Invested',compact(f.actualInvest),`Forecast: ${compact(f.invest)}`,'blue')}${metric('Net cash flow',compact(f.actualNet),`Forecast: ${compact(f.net)}`,f.actualNet>=0?'pos':'neg')}</div></section>
+  <h2 class="section-title">Budget framework</h2><div class="budget-framework-card">${budgetKpiHtml(budget)}</div>
+  ${spendingComparisonHtml(month)}
+  <section class="mfc-analysis"><h2 class="section-title">Money in and invested</h2>${mfcSection('mfc-income','Income breakdown',`<div class="card">${breakdown(tx.filter(t=>key(t.transaction_type)==='income'),'category_id')}</div>`)}
+  ${mfcSection('mfc-investment','Investments, transfers and reallocation',`<div class="card">${investmentTransferHtml(tx)}</div>`)}</section>`;
+  tidyBudgetLabels();bindMonthNav();bindOpen();mfcBindMonthly(page,scrollY);
 }
 function expenseComposition(month){const items={},centres={};transactions(month).forEach(t=>{const amt=personalExpense(t);if(amt!==0){const id=key(t.category_id),cat=maps().categories[id]||{},cc=key(cat.cost_centre)||'unassigned';if(bool(cat.include_in_spending_composition)){items[id]=(items[id]||0)+amt;centres[cc]=(centres[cc]||0)+amt}}});const total=Object.values(items).reduce((a,b)=>a+b,0);let list=Object.entries(items).map(([category,amount])=>({category,amount,share:total?amount/total*100:0})).sort((a,b)=>b.amount-a.amount);let costCentreList=Object.entries(centres).map(([centre,amount])=>({centre,label:costCentreLabel(centre),amount,share:total?amount/total*100:0})).sort((a,b)=>{const ia=COST_CENTRE_ORDER.findIndex(x=>x[0]===a.centre),ib=COST_CENTRE_ORDER.findIndex(x=>x[0]===b.centre);return (ia<0?999:ia)-(ib<0?999:ib)});return{items,total,list,costCentreItems:centres,costCentreList}}
-function expenseControlHtml(exp){const data=budgetFrameworkData(S.month);const note=!data.comparison?`<div class="report-note">${esc(budgetBoundaryNote())}</div>`:'',cashOver=data.cashOutflow>data.thp;return `<div class="grid grid-2"><div class="card"><div class="card-head"><div><h3>Total cash outflow</h3><p>Consumption + non-consumption cash out, excluding sinking set-aside</p></div>${data.comparison?flagBadge(cashOver):'<span class="basis calculated">Actual</span>'}</div><div class="row"><div class="row-label">Consumption</div><div class="row-val neg">${compact(data.consumption)}${data.comparison?`<div class="row-sub">Plan ${compact(data.consumptionPlan)} · ${planDeltaText(data.consumption,data.consumptionPlan)}</div>`:''}</div></div><div class="row"><div class="row-label">Total cash outflow</div><div class="row-val ${cashOver?'neg':''}">${compact(data.cashOutflow)}</div></div><div class="row"><div class="row-label">THP threshold</div><div class="row-val">${compact(data.thp)}</div></div><div class="row"><div class="row-label">Post-investment surplus</div><div class="row-val ${data.postInvestmentSurplusActual>=0?'pos':'neg'}">${compact(data.postInvestmentSurplusActual)}${data.comparison?`<div class="row-sub">Plan ${compact(data.postInvestmentSurplusPlan)}</div>`:''}</div></div>${note}<div class="row-sub" style="margin-top:7px">Consumption excludes gold instalment and reimbursable work travel. Total cash outflow includes gold but excludes sinking set-aside.</div></div>${envelopeWatchHtml(data)}</div>`}
-function spendingRateData(exp,month){
-  const available=budgetComparisonAvailable(month);
-  if(!available)return {available:false,rows:[]};
-  const controlled=planRows(month,'expenses').filter(r=>bool(maps().categories[key(r.category_id)]?.include_in_spending_rate));
-  const rows=controlled.map(r=>{const id=key(r.category_id),plan=n(r.planned_amount),actual=exp.items[id]||0;return {id,rawId:r.category_id,plan,actual,left:plan-actual,used:plan?actual/plan*100:0}});
-  const budget=rows.reduce((s,r)=>s+r.plan,0),spent=rows.reduce((s,r)=>s+r.actual,0),remain=budget-spent;
-  const now=new Date(),end=new Date(now.getFullYear(),now.getMonth()+1,0),days=Math.max(1,end.getDate()-now.getDate()+1),status=selectedMonthStatus(month);
-  const daily=remain/days,weekly=daily*7;
-  return {available,rows,budget,spent,remain,days,daily,weekly,current:status==='current',future:status==='future'};
-}
-function spendingRateHtml(exp,rate=spendingRateData(exp,S.month)){if(!rate.available)return `<div class="card"><div class="card-head"><div><h3>Actual Spending Rate</h3><p>${esc(budgetBoundaryNote())}</p></div></div><div class="grid grid-2"><div class="mini-stat"><div class="label">Recorded consumption</div><div class="value">${compact(exp.total)}</div></div><div class="mini-stat"><div class="label">Plan comparison</div><div class="value">Suppressed</div></div></div></div>`;const {rows,budget,spent,remain,days,daily,weekly,current,future}=rate;const detail=rows.map(({rawId,actual,left,used})=>{return `<div class="controlled-item"><div class="controlled-top"><span>${esc(displayCat(rawId))}</span><span class="${left>=0?'pos':'neg'}">${compact(left)}</span></div><div class="bar-track"><div class="bar-fill ${left<0?'bad':used>85?'warn':'ok'}" style="width:${Math.min(100,used)}%"></div></div><div class="controlled-meta"><span>Spent ${compact(actual)}</span><span>${S.masked?'••••':used.toFixed(1)+'%'}</span></div>${current?`<div class="controlled-meta"><span class="${left>=0?'':'neg'}">${compact(left/days)}/day</span><span class="${left>=0?'':'neg'}">${compact(left/days*7)}/week</span></div>`:''}</div>`}).join('');return `<div class="card"><div class="card-head"><div><h3>${current?'Live Allowance':future?'Planned Spending':'Controllable Spending'}</h3><p>${current?`${days} days remaining`:future?'Future month plan':'Closed / historical view'}</p></div></div><div class="grid grid-2"><div class="mini-stat"><div class="label">${current?'Daily allowance':future?'Planned budget':'Spent'}</div><div class="value ${remain<0?'neg':''}">${current?`${compact(daily)} / day`:future?compact(budget):compact(spent)}</div></div><div class="mini-stat"><div class="label">${current?'Weekly allowance':future?'Recorded so far':'Budget'}</div><div class="value ${remain<0?'neg':''}">${current?`${compact(weekly)} / week`:future?compact(spent):compact(budget)}</div></div></div><div class="controlled-grid">${detail}</div></div>`}
-function expenseBreakdownHtml(exp){const data=budgetFrameworkData(S.month),note=!budgetComparisonAvailable(S.month)?`<div class="report-note">${esc(budgetBoundaryNote())}</div>`:'';return `<div class="expense-breakdown-desktop-heading"><strong>Cost Centre Breakdown</strong><span>Consumption by cost centre</span></div>`+note+costCentreBreakdownHtml(data)}
 function breakdown(items, field){const agg={};items.forEach(t=>agg[key(t[field])]=(agg[key(t[field])]||0)+n(t.amount));const rows=Object.entries(agg).sort((a,b)=>b[1]-a[1]);return rows.map(([id,v])=>`<div class="row"><div class="row-label">${esc(displayCat(id))}</div><div class="row-val">${compact(v)}</div></div>`).join('')||'<div class="empty">No records.</div>'}
 function planActionStatus(planned,actual){if(actual>=Math.abs(planned)&&Math.abs(planned)>0)return '<span class="plan-status done">Completed</span>';if(actual>0)return '<span class="plan-status partial">Partial</span>';return '<span class="plan-status pending">Pending</span>'}
 function plannedInvestmentReallocationHtml(month){const investments=planRows(month,'investments').filter(p=>n(p.planned_amount)>0);const realloc=planRows(month,'reallocation').filter(p=>Math.abs(n(p.planned_amount))>0);const actualInvest=transactions(month).filter(t=>key(t.transaction_type)==='investment');if(!investments.length&&!realloc.length)return '<div class="empty">No planned investment or reallocation actions for this month.</div>';const maturity=realloc.some(p=>n(p.planned_amount)<0);let html=maturity?`<div class="plan-alert"><strong>Action Reminder</strong><div>A maturity / reallocation action is planned for ${monthLabel(month)}. Confirm the allocation to designated investment instruments after execution.</div></div>`:'';html+=`<div class="plan-table"><div class="plan-head"><span>Planned Action</span><span>Plan</span><span>Actual</span><span>Status</span></div>`;investments.forEach(p=>{const id=key(p.category_id),done=actualInvest.filter(t=>key(t.instrument_id)===id).reduce((s,t)=>s+n(t.amount),0);html+=`<div class="plan-row"><span>${esc(displayInst(id))}<small>Investment contribution</small></span><span>${compact(p.planned_amount)}</span><span>${compact(done)}</span><span>${planActionStatus(n(p.planned_amount),done)}</span></div>`});realloc.forEach(p=>{const id=key(p.category_id),amt=n(p.planned_amount),signedActual=actualReallocationDelta(month,id),directionalActual=amt<0?Math.max(0,-signedActual):Math.max(0,signedActual);html+=`<div class="plan-row reallocation"><span>${esc(displayInst(id))}<small>${amt<0?'Maturity / reduce holding':'Reallocate into holding'}</small></span><span class="${amt<0?'neg':'pos'}">${compact(Math.abs(amt))}</span><span>${compact(directionalActual)}</span><span>${planActionStatus(Math.abs(amt),directionalActual)}</span></div>`});return html+'</div>'}
@@ -1473,7 +731,7 @@ function openMarketReconciliation(instrumentId,month){
   const id=key(instrumentId),instrument=maps().instruments[id];
   if(!instrument||!tracksReconciliationValue(id))return toast('Market reconciliation is not enabled for this holding.');
   const current=reconciliationValueFor(id,month);
-  modal(`<h2>Update market value</h2><p class="hint">For Dashboard institution reconciliation only. This does not change Portfolio principal, forecasts or month-end snapshots.</p><form id="marketReconciliationForm"><div class="modal-grid cols-2"><div class="field"><label>Investment</label><input value="${esc(instrument.display_name||instrument.instrument_id)}" disabled></div><div class="field"><label>Reporting month</label><input value="${esc(monthLabel(month))}" disabled></div><div class="field"><label>Market value (Rp)</label><input name="amount" type="number" min="0" step="1" inputmode="numeric" value="${current?esc(current.amount):''}" required></div><div class="field"><label>Observed on</label><input value="${today()}" disabled></div></div><div class="modal-actions"><button type="button" class="btn btn-ghost" id="cancelModal">Cancel</button><button class="btn btn-primary" type="submit">Save market value</button></div></form>`);
+  modal(`<h2>Update market value</h2><p class="hint">Only for the value by institution on Investments. The principal, the forecast and saved months do not change.</p><form id="marketReconciliationForm"><div class="modal-grid cols-2"><div class="field"><label>Investment</label><input value="${esc(instrument.display_name||instrument.instrument_id)}" disabled></div><div class="field"><label>Reporting month</label><input value="${esc(monthLabel(month))}" disabled></div><div class="field"><label>Market value (Rp)</label><input name="amount" type="number" min="0" step="1" inputmode="numeric" value="${current?esc(current.amount):''}" required></div><div class="field"><label>Observed on</label><input value="${today()}" disabled></div></div><div class="modal-actions"><button type="button" class="btn btn-ghost" id="cancelModal">Cancel</button><button class="btn btn-primary" type="submit">Save market value</button></div></form>`);
   $('cancelModal').onclick=closeModal;
   $('marketReconciliationForm').onsubmit=async e=>{
     e.preventDefault();
@@ -1483,13 +741,9 @@ function openMarketReconciliation(instrumentId,month){
     await submitAndRefresh(e.target,'saveValuation',{valuation},'Market value saved and synced.');
   };
 }
-function openValuation(instrumentId,action){const i=maps().instruments[key(instrumentId)], isGold=key(i.valuation_method)==='manual_gold_gross_with_financing';const isFin=action==='financing', confirm=action==='confirm';const valueType=isGold?(isFin?'outstanding_financing':'gross_buyback_value'):'market_value';const source=(isFin||confirm)?'bank_statement':'app_display';const status=(isFin||confirm)?'confirmed':'provisional';modal(`<h2>${esc(isFin?'Update Statement Balance':confirm?'Confirm Statement Value':isGold?'Update Buyback Value':'Update Asset Value')}</h2><form id="valuationForm"><div class="field"><label>Asset</label><input value="${esc(i.display_name)}" disabled></div><div class="modal-grid cols-2"><div class="field"><label>Reporting Month</label><input name="reporting_month" type="month" value="${esc(S.month)}" required></div><div class="field"><label>${source==='bank_statement'?'Statement Received On':'Value Observed On'}</label><input name="${source==='bank_statement'?'statement_received_date':'value_observed_date'}" type="date" value="${today()}" required></div><div class="field"><label>${isFin?'Outstanding Financing':'Value'}</label><input name="amount" type="number" min="0" required></div><div class="field"><label>Source</label><input value="${source==='bank_statement'?'Bank Statement':'Banking App'}" disabled></div></div><div class="modal-actions"><button type="button" class="btn btn-ghost" id="cancelModal">Cancel</button><button class="btn btn-primary">Save</button></div></form>`);$('cancelModal').onclick=closeModal;$('valuationForm').onsubmit=async e=>{e.preventDefault();const v=Object.fromEntries(new FormData(e.target));Object.assign(v,{instrument_id:instrumentId,value_type:valueType,source,status});await submitAndRefresh(e.target,status==='confirmed'?'confirmValuation':'saveValuation',{valuation:v},'Valuation saved and synced.')} }
-async function saveSnapshot(month){if(!monthHasEnded(month))return toast('Month-end snapshot is available only after the selected month has ended.');if(!readyToClose(month))return toast('Required month-end balance and valuation inputs are still pending.');const status=canConfirmMonth(month)?'confirmed_closed':'provisional_closed';const label=status==='confirmed_closed'?'Confirmed Closed':'Provisional Closed';if(!confirm(`Save ${monthLabel(month)} as ${label} snapshot?`))return;const rows=estimateHoldingRows(month).map(r=>({instrument_id:r.instrument_id,amount:r.amount,value_basis:r.value_basis,notes:'Saved from app month-end workflow'}));await actionAndRefresh($('snapshotBtn'),'saveMonthSnapshot',{reporting_month:month,status,rows},'Saving…',`${label} month-end snapshot saved and synced.`)}
 function openConnectionEdit(){modal(`<h2>Edit Private Connection</h2><form id="connEdit"><div class="field"><label>Apps Script URL</label><input name="endpoint" value="${esc(apiUrl())}" required></div><div class="field"><label>Replace Secret Token</label><input name="token" type="password" placeholder="Enter current or new token" required></div><div class="modal-actions"><button type="button" class="btn btn-ghost" id="cancelModal">Cancel</button><button class="btn btn-primary">Save & Test</button></div></form>`);$('cancelModal').onclick=closeModal;$('connEdit').onsubmit=async e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target)),old=[apiUrl(),token()];localStorage.setItem(K.endpoint,f.endpoint);localStorage.setItem(K.token,f.token);if(await syncData(false)){closeModal();toast('Connection updated.')}else{localStorage.setItem(K.endpoint,old[0]);localStorage.setItem(K.token,old[1]);toast('Original connection retained.')}}}
 function openChangePin(){modal(`<h2>Change Local PIN</h2><form id="pinChange"><div class="field"><label>New PIN (4–6 digits)</label><input name="pin" inputmode="numeric" type="password" required pattern="[0-9]{4,6}"></div><div class="field"><label>Confirm New PIN</label><input name="pin2" inputmode="numeric" type="password" required pattern="[0-9]{4,6}"></div><div class="modal-actions"><button type="button" class="btn btn-ghost" id="cancelModal">Cancel</button><button class="btn btn-primary">Save PIN</button></div></form>`);$('cancelModal').onclick=closeModal;$('pinChange').onsubmit=async e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target));if(f.pin!==f.pin2)return toast('PIN confirmation does not match.');await setPin(f.pin);closeModal();toast('Local PIN changed.')}}
 function confirmClearLocal(){modal(`<h2>Disconnect this device?</h2><p class="hint">This removes locally saved portfolio data, connection settings and local PIN protection from this device. Your Google Sheet data will not be deleted.</p><div class="modal-actions"><button class="btn btn-ghost" id="cancelModal">Cancel</button><button class="btn btn-danger" id="confirmClear">Clear Data & Disconnect</button></div>`);$('cancelModal').onclick=closeModal;$('confirmClear').onclick=()=>{closeModal();clearLocal()}}
-function drawBalanceHistory(){if(!window.Chart||!$('balanceHistoryChart'))return;const months=closedMonths(),groups=[...new Set(months.flatMap(m=>Object.keys(monthlyGroupTotals(m))))],palette=[cssToken('--accent'),cssToken('--ink-3'),'color-mix(in srgb, var(--ink-3) 60%, transparent)','color-mix(in srgb, var(--accent) 40%, var(--surface))','color-mix(in srgb, var(--ink-3) 35%, transparent)','color-mix(in srgb, var(--accent) 20%, var(--surface))'];S.charts.balanceHistory=new Chart($('balanceHistoryChart'),{type:'bar',data:{labels:months.map(monthLabel),datasets:groups.map((g,i)=>({label:g,data:months.map(m=>monthlyGroupTotals(m)[g]||0),backgroundColor:palette[i%palette.length]}))},options:{responsive:true,maintainAspectRatio:false,plugins:{tooltip:{callbacks:{label:c=>S.masked?`${c.dataset.label}: Rp ••••••`:`${c.dataset.label}: ${compact(c.raw)}`}},legend:{position:'bottom'}},scales:{x:{stacked:true},y:{stacked:true,ticks:{callback:v=>S.masked?'••':compactAxis(v)}}}}})}
-function drawGroupTrends(){if(!window.Chart||!$('groupTrendsChart'))return;const months=closedMonths(),groups=[...new Set(months.flatMap(m=>Object.keys(monthlyGroupTotals(m))))],palette=[cssToken('--accent'),cssToken('--ink-3'),'color-mix(in srgb, var(--ink-3) 60%, transparent)','color-mix(in srgb, var(--accent) 40%, var(--surface))','color-mix(in srgb, var(--ink-3) 35%, transparent)','color-mix(in srgb, var(--accent) 20%, var(--surface))'];S.charts.groupTrends=new Chart($('groupTrendsChart'),{type:'line',data:{labels:months.map(monthLabel),datasets:groups.map((g,i)=>({label:g,data:months.map(m=>monthlyGroupTotals(m)[g]||0),borderColor:palette[i%palette.length],backgroundColor:palette[i%palette.length],tension:.25}))},options:{responsive:true,maintainAspectRatio:false,plugins:{tooltip:{callbacks:{label:c=>S.masked?`${c.dataset.label}: Rp ••••••`:`${c.dataset.label}: ${compact(c.raw)}`}},legend:{position:'bottom'}},scales:{y:{ticks:{callback:v=>S.masked?'••':compactAxis(v)}}}}})}
 function portfolioChartSeries(){
   const months=allMonths().filter(m=>m&&m!=='OPENING').sort();
   const actualMonths=closedMonths();
@@ -1502,13 +756,6 @@ function portfolioChartSeries(){
   });
   return{months,actual,baseline,updated};
 }
-function drawForecast(){
-  if(!window.Chart)return;
-  const series=portfolioChartSeries();
-  S.charts.forecast=new Chart($('forecastChart'),{type:'line',data:{labels:series.months.map(monthLabel),datasets:[{label:'Actual Portfolio Value',data:series.actual,borderColor:cssToken('--accent'),backgroundColor:cssToken('--accent'),borderWidth:2.5,pointRadius:2,tension:.25,spanGaps:false},{label:'Regular Baseline Forecast',data:series.baseline,borderColor:cssToken('--ink-3'),borderWidth:1.5,borderDash:[5,4],tension:.25,spanGaps:true},{label:'Updated Forecast',data:series.updated,borderColor:cssToken('--accent'),borderWidth:2,borderDash:[1.5,4],borderCapStyle:'round',tension:.25,spanGaps:true}]},options:{responsive:true,maintainAspectRatio:false,plugins:{tooltip:{callbacks:{label:c=>S.masked?`${c.dataset.label}: Rp ••••••`:`${c.dataset.label}: ${compact(c.raw)}`}},legend:{display:false}},scales:{x:{grid:{display:false},ticks:{color:cssToken('--ink-3')}},y:{grid:{color:cssToken('--line'),borderDash:[2,4]},ticks:{color:cssToken('--ink-3'),callback:v=>S.masked?'••':compactAxis(v)}}}}});
-  const holder=$('forecastChart')?.closest('.chart-wrap');if(holder&&!holder.nextElementSibling?.classList.contains('chart-legend'))holder.insertAdjacentHTML('afterend',`<div class="chart-legend"><span class="actual"><i></i>Actual</span><span class="updated"><i></i>Updated forecast</span><span class="baseline"><i></i>Baseline</span></div>`);
-}
-function configureAdaptiveDetails(){const mobile=window.matchMedia('(max-width:719px)').matches;qa('.adaptive-details').forEach(d=>{d.open=!mobile})}
 
 
 
@@ -1516,3 +763,10 @@ function destroyCharts(){Object.values(S.charts).forEach(c=>{try{c.destroy()}cat
 document.addEventListener('click',touchSession);document.addEventListener('keydown',touchSession);document.addEventListener('touchstart',touchSession,{passive:true});document.addEventListener('mousemove',touchSession,{passive:true});document.addEventListener('visibilitychange',()=>{if(document.hidden&&isUnlocked())sessionStorage.setItem(K.away,String(Date.now()));else if(!document.hidden){const away=Date.now()-Number(sessionStorage.getItem(K.away)||0);if(away>AWAY_MS)lock()}});window.addEventListener('online',()=>backgroundSync(true));
 if(window.matchMedia)window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(S.theme==='system'){applyTheme();if(S.data&&isUnlocked())renderApp()}});
 window.addEventListener('load',()=>{applyTheme();registerPortosServiceWorker();const cached=getCache();if(cached&&localStorage.getItem(K.pin)){S.data=cached;S.month=currentAnalysisMonth();if(isUnlocked()){renderApp();backgroundSync(true)}else renderLock()}else renderPublic()});
+// Irregular costs in the plan for this month and the next three. What is already paid is no longer held back.
+const COSTS_AHEAD=3;
+function plannedCostsAhead(month){
+  const out=[];
+  for(let i=0;i<=COSTS_AHEAD;i++){const m=addMonths(month,i),planned={};planRows(m,'sinking').filter(p=>key(p.plan_classification)==='draw'&&n(p.planned_amount)<0).forEach(p=>{const id=key(p.category_id);planned[id]=(planned[id]||0)+Math.abs(n(p.planned_amount))});Object.keys(planned).forEach(id=>{const paid=transactions(m).filter(t=>key(t.category_id)===id).reduce((s,t)=>s+personalExpense(t),0),amount=Math.max(0,planned[id]-Math.max(0,paid));if(amount)out.push({month:m,label:displayCat(id),amount})})}
+  return out;
+}

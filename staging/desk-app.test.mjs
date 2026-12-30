@@ -37,7 +37,8 @@ test('cash forecast: income comes in; spending and investing go out',()=>{
 })
 test('investing without an investment of its own stays in the cash forecast, and the amount is shown',()=>{
   const w=app(t=>{plan(t,year);for(const r of t.Monthly_Plan)if(r[1]==='investments')r[2]='tier_1'}),data=w('forecastData()'),at=m=>data.months.indexOf(m)
-  let sum=0;for(const m of year.slice(1)){const c=w(`forecastChange('${m}')`);sum+=c.invest;near(data.planned[at(m)],sum,m);{const before=addOne(w,m);near(data.cash[at(before)]-data.planned[at(before)]+c.income-c.expense-c.invest,data.cash[at(m)]-data.planned[at(m)],m)}}
+  const paid=w("recordedInto('2027-05','luna')");assert.equal(paid,1*M)
+  let sum=0;for(const m of year.slice(1)){const c=w(`forecastChange('${m}')`);sum+=c.invest;near(data.planned[at(m)],sum-paid,m);{const before=addOne(w,m);near(data.cash[at(before)]-data.planned[at(before)]+c.income-c.expense-c.invest,data.cash[at(m)]-data.planned[at(m)],m)}}
   assert.equal(data.planned[at('2027-04')],0);assert.ok(sum>=9*M)
 })
 test('cash after investing is the same before and after the payment, whatever takes it up',()=>{
@@ -47,9 +48,9 @@ test('cash after investing is the same before and after the payment, whatever ta
     const before=run(false),after=run(true);for(const m of ['2027-05','2027-08','2028-01']){const [a,p]=at(before,m),[b,q]=at(after,m);near(a-p,b-q,`${method} ${plannedFor} ${m}`)}
   }
 })
-test('a payment is still taken out in later months, until the month is closed, or while a typed value holds it',()=>{
+test('a paid amount counts in the investment from the month it was paid, and later amounts stay planned',()=>{
   const change=t=>{plan(t,['2027-04','2027-05','2027-06','2027-07']);for(const r of t.Monthly_Plan)if(r[1]==='investments')r[2]='tier_1'},w=app(change,'2027-06-10'),d=w('forecastData()'),at=m=>d.planned[d.months.indexOf(m)]
-  assert.equal(at('2027-05'),0);near(at('2027-06'),1*M+1*M,'May paid, June planned');near(at('2027-07'),3*M)
+  assert.equal(at('2027-05'),0);near(at('2027-06'),1*M,'May paid, June planned');near(at('2027-07'),2*M)
   const typed=app(change);typed("S.data.assetValuations=[{instrument_id:'luna',reporting_month:'2027-05',value_type:'market_value',amount:52e6,status:'confirmed'}]");const e=typed('forecastData()');assert.equal(e.planned[e.months.indexOf('2027-05')],0)
 })
 test('cash accounts: opening + in − out = balance where they are shown',()=>{

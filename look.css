@@ -1,4 +1,4 @@
-/* PortOS look · OS v13.10.0. Loaded after styles.css. Appearance only: nothing is hidden here.
+/* PortOS look · OS v13.11.0. Loaded after styles.css. Appearance only: nothing is hidden here.
    One glass look for the whole app: soft color behind everything, clear panels on top.
    Text 28, 20, 15, 13 and 12 px (16 px in form fields). Spacing in steps of 4.
    Only the bars, the stacks of cards and the forms blur what is behind them.
@@ -237,3 +237,15 @@ select option,select optgroup{background:var(--solid);color:var(--ink)}
   .look .hero,.look .alert,.look .plan-alert,.look .scenario-banner,.look .alert.bad,.modal-backdrop .modal,.toast,.stack-card{background:var(--solid)}
   :is(.look,.topbar,.modal,.lock-card,.public-card) :is(.btn-primary,.small-btn.primary),.fab{background:var(--accent);box-shadow:none}}
 }
+
+/* Where the money went, as a list on the phone */
+.spending-list .pair,.spending-list .pair i{display:block}.spending-list .pair{margin:6px 0 4px}.spending-list .pair i,.spending-list .pair-key i{height:6px;border-radius:0 3px 3px 0;background:var(--accent)}.spending-list .pair i+i{margin-top:3px}
+.spending-list .pair .before,.spending-list .pair-key .before{background:var(--ink-3);opacity:.6}.spending-list .pair-key{display:flex;align-items:center;gap:6px;color:var(--ink-3);font-size:13px;line-height:18px}.spending-list .pair-key i{width:10px;border-radius:2px}.spending-list .pair-key i.before{margin-left:8px}
+.spending-list .list-head small{display:block;color:var(--ink-3);font-size:13px;line-height:18px;font-weight:400}
+.shortcuts{grid-template-columns:repeat(2,minmax(0,1fr))}
+.own-item{display:block;padding-left:12px}.holdings-table th:first-child{min-width:0}.holdings-table small{font-weight:400}.holdings-table small.pos{color:var(--pos)}.holdings-table small.neg{color:var(--neg)}.month-values{margin-top:12px}
+.update-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:8px}.update-fields .field{margin:0;min-width:0}.update-fields label{display:block;margin-bottom:4px;color:var(--ink-3);font-size:12px;line-height:16px}
+.look :is(.update-fields :is(select,input),.update-row input){box-sizing:border-box;width:100%;height:44px;padding:0 12px;border:1px solid var(--line-strong);border-radius:12px;background:var(--surface);color:var(--ink);font:inherit;font-size:16px}
+.look .update-fields :is(select,input):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.look .update-row{display:grid;grid-template-columns:minmax(0,1fr) 148px;align-items:center;gap:12px;cursor:default}.look .update-row input{text-align:right;font-variant-numeric:tabular-nums}
+.update-actions .btn{width:100%}@media(min-width:980px){.look.page-update{max-width:1480px;margin:0}.update-actions .btn{width:auto}.update-fields{max-width:420px}}

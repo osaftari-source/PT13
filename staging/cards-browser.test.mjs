@@ -27,7 +27,7 @@ const open=async(width,scheme='light')=>{
   const c=await browser.newContext({viewport:{width,height:850},colorScheme:scheme,serviceWorkers:'block',deviceScaleFactor:shots?2:1});await c.route('**/*',x=>x.request().url().startsWith(origin)?x.continue():x.abort())
   const p=await c.newPage();p.setDefaultTimeout(5000);p.on('pageerror',e=>problems.push(e.message));p.on('dialog',d=>{p.said=d.message();d.accept()});await p.clock.setFixedTime(new Date('2027-05-15T12:00:00'))
   await p.addInitScript(o=>{localStorage.setItem('pt13_endpoint',o+'/api');localStorage.setItem('pt13_token','demo');localStorage.setItem('pt13_pin_hash','x');sessionStorage.setItem('pt13_unlocked_until','9999999999999')},origin)
-  await p.goto(origin+'/index.html');await p.evaluate(async()=>{window.said=[];const show=toast;toast=m=>{said.push(m);show(m)};ensurePrivateDataset(await post('getAll'));await syncData(false);navigateToPage('dashboard')});await p.waitForSelector('.card-open');return p
+  await p.goto(origin+'/index.html');await p.evaluate(async()=>{window.said=[];const show=toast;toast=m=>{said.push(m);show(m)};ensurePrivateDataset(await post('getAll'));await syncData(false);navigateToPage('home')});await p.waitForSelector('#page [data-card-open]');return p
 }
 const p=await open(390),text=s=>p.locator(s).innerText(),flat=async s=>(await text(s)).replace(/\s+/g,' ')
 // Every message is kept, because a short-lived one can disappear before it is read.
@@ -38,7 +38,7 @@ let count=0;const test=async(name,run)=>{await run();count++;console.log('ok',na
 const snap=async name=>{if(shots)await p.screenshot({path:join(shots,name+'.png'),fullPage:true})}
 
 await test('start a card with its opening bill',async()=>{
-  assert.match(await text('.card-open'),/No card started yet/);await p.click('.card-open');assert.match(await flat('#page'),/Demo Card 1 Not started/);await p.click('[data-card-open=cc_one]');await p.click('#cardStart')
+  assert.match(await text('[data-card-open=""]'),/No card started yet/);await p.click('[data-card-open=""]');assert.match(await flat('#page'),/Demo Card 1 Not started/);await p.click('[data-card-open=cc_one]');await p.click('#cardStart')
   await day('bill_date','2027-05-10');await type('total_amount','1500000');assert.equal(await p.inputValue('[name=total_amount]'),'1.500.000');await save();await toast('minimum payment is needed')
   await type('minimum_due','75000');await day('due_date','2027-05-28');await save();await toast('Opening bill saved');assert.match(await flat('#page'),/Still owed.*Rp 1,500,000/)
 })
@@ -61,15 +61,15 @@ await test('shared purchase, refund and payment',async()=>{
   await snap('card')
 })
 await test('the same amount on every page, cash falls by the payment only',async()=>{
-  await p.click('#backBtn');assert.match(await flat('.card-summary'),/Rp 500,000.*Rp 500,000 left/);await snap('cards');await p.click('#backBtn');assert.match(await flat('.card-open'),/Rp 500,000/);await snap('dashboard')
+  await p.click('#backBtn');assert.match(await flat('.card-summary'),/Rp 500,000.*Rp 500,000 left/);await snap('cards');await p.click('#backBtn');assert.match(await flat('#page'),/Extra purchases.*Rp 500\.00K/);await snap('home')
   assert.equal(await p.evaluate(()=>monthlyLiquidBalances('2027-05').bank.amount),8925000);assert.equal(await p.evaluate(()=>expenseComposition('2027-05').total),500000)
 })
 await test('back returns to the same place, also with the phone\'s back button',async()=>{
-  await p.locator('.card-open').scrollIntoViewIfNeeded();await p.evaluate(()=>window.scrollTo(0,200));const y=await p.evaluate(()=>scrollY);await p.evaluate(()=>document.querySelector('.card-open').click());assert.equal(await p.evaluate(()=>scrollY),0);await p.goBack();assert.equal(await p.evaluate(()=>scrollY),y);assert.equal(await text('.topbar h1'),'Dashboard')
-  await p.evaluate(()=>document.querySelector('.card-open').click());await p.click('[data-card-open=cc_one]');await p.click('.mobile-nav [data-page=all]');await p.waitForTimeout(50);assert.equal(await p.evaluate(()=>[S.page,S.cardView,S.cardStack.length].join()),'all,,0');await p.click('[data-open=monthly]')
+  await p.locator('.link-btn[data-open=cards]').scrollIntoViewIfNeeded();await p.evaluate(()=>window.scrollTo(0,200));const y=await p.evaluate(()=>scrollY);await p.evaluate(()=>document.querySelector('.link-btn[data-open=cards]').click());assert.equal(await p.evaluate(()=>scrollY),0);await p.goBack();assert.equal(await p.evaluate(()=>scrollY),y);assert.equal(await p.evaluate(()=>S.page),'home')
+  await p.evaluate(()=>document.querySelector('.link-btn[data-open=cards]').click());await p.click('[data-card-open=cc_one]');await p.click('.mobile-nav [data-page=all]');await p.waitForTimeout(50);assert.equal(await p.evaluate(()=>[S.page,S.cardView,S.cardStack.length].join()),'all,,0');await p.click('.mobile-nav [data-page=transactions]')
 })
-await test('Monthly: list, filter, edit and delete',async()=>{
-  assert.match(await flat('#mfc-transactions'),/Card payment, not spending/);await p.selectOption('#txnType','card_refund');assert.match(await flat('.txn-feed-list'),/Refund/);await snap('monthly');await p.selectOption('#txnType','expense')
+await test('Transactions: list, filter, edit and delete',async()=>{
+  assert.match(await flat('#page'),/Card payment, not spending/);await p.selectOption('#txnType','card_refund');assert.match(await flat('.txn-feed-list'),/Refund/);await snap('transactions');await p.selectOption('#txnType','expense')
   await p.click('.txn-feed-list [data-edit]');assert.equal(await p.inputValue('[name=amount]'),'450.000');await type('amount','460000');await p.check('[name=estimated]');await save();await toast('Purchase saved');assert.equal(sheet.rows('Workbook').find(t=>t.amount===460000).amount_status,'estimated')
   await p.selectOption('#txnType','split_bill');await p.click('[data-reimburse]');assert.deepEqual(await p.locator('[name=reimbursement_account_id] option').allInnerTexts(),['Choose an account','Demo Bank','Demo Wallet']);await p.selectOption('[name=reimbursement_account_id]','bank');await p.click('#reimburseForm .btn-primary');await toast('Reimbursement recorded')
   await p.click('.txn-feed-list [data-edit]');await type('note','Demo dinner');await save();await toast('Purchase saved');const t=sheet.rows('Workbook').find(x=>x.transaction_type==='split_bill');assert.deepEqual([t.reimbursement_status,t.reimbursement_amount,t.reimbursement_account_id,t.note],['reimbursed',200000,'bank','Demo dinner'])
@@ -79,7 +79,7 @@ await test('the usual forms: a card in Expense, a payment in Transfer',async()=>
   await p.click('#fab');await p.click('[data-act=transfer]');assert.equal(await p.locator('[name=from_account_id] option[value^=cc_]').count(),0);assert.equal(await p.locator('[name=to_account_id] option[value^=cc_]').count(),1);await p.click('#cancelModal')
 })
 await test('Check the bill: ticks, interest, a missed purchase on the way, and the difference',async()=>{
-  await p.clock.setFixedTime(new Date('2027-06-15T12:00:00'));await p.evaluate(()=>unlock());await p.click('.mobile-nav [data-page=all]');await p.click('[data-open=dashboard]');await p.click('.card-open');await p.click('[data-card-open=cc_one]');assert.match(await flat('#page'),/Bill not entered yet/);assert.match(await flat('#page'),/Base still to come/)
+  await p.clock.setFixedTime(new Date('2027-06-15T12:00:00'));await p.evaluate(()=>unlock());await p.click('.mobile-nav [data-page=home]');await p.click('.link-btn[data-open=cards]');await p.click('[data-card-open=cc_one]');assert.match(await flat('#page'),/Bill not entered yet/);assert.match(await flat('#page'),/Base still to come/)
   await p.click('#cardCheck');assert.equal(await p.inputValue('[name=bill_date]'),'2027-06-10');assert(await p.isChecked('[data-card-tick]'));await type('total_amount','2300000');await type('fee','25000')
   assert.match(await flat('#cardResult'),/previous bill.*Rp 1,425,000.*fees Rp 125,000.*Extras in this period Rp 710,000.*Calculated total Rp 2,260,000 Unaccounted \+Rp 40.000/);await snap('check')
   await p.click('#cardMissed');await type('amount','30000');await pick('category_id','food');await day('transaction_date','2027-06-02');await save();await toast('Purchase saved');await p.waitForSelector('#cardMissed');assert.equal(await p.inputValue('[name=total_amount]'),'2.300.000');assert.equal(await p.inputValue('[name=fee]'),'25.000');assert.match(await flat('#cardResult'),/Unaccounted \+Rp 10.000/)
@@ -93,14 +93,11 @@ await test('correct the bill, twice, without adding anything twice',async()=>{
 await test('refused by the script: the message is shown and nothing is lost',async()=>{
   await p.click('#cardBuy');await type('amount','5000');await pick('category_id','food');await day('transaction_date','2027-05-10');await save();await toast('already in the opening bill');assert.equal(await p.inputValue('[name=amount]'),'5.000');await p.click('#cancelModal')
 })
-await test('report: the payment has its own line',async()=>{
-  await p.evaluate(()=>{S.month='2027-05';navigateToPage('monthly');launchMonthlyReport({type:'full',title:'Full',sections:['summary','income','expense','cash','investment','growth','receivables','readiness']})});await p.waitForSelector('.monthly-report');assert.match(await flat('#page'),/PAID TO CREDIT CARDS|Paid to credit cards/i);assert.match(await flat('#page'),/of which for bills from before the start Rp 75,000/)
-})
 await test('phone sizes, light and dark, hidden amounts',async()=>{
   for(const [width,scheme] of [[360,'light'],[412,'dark'],[1100,'light']]){
     const q=await open(width,scheme);await q.clock.setFixedTime(new Date('2027-06-15T12:00:00'));await q.evaluate(()=>unlock())
     for(const masked of [false,true])for(const view of [null,{type:'cards'},{type:'card',id:'cc_one'},{type:'card',id:'cc_two'}]){
-      const r=await q.evaluate(([v,m])=>{S.masked=m;S.page='dashboard';S.cardView=v;renderApp();const box=document.getElementById('page');const small=[...box.querySelectorAll('.card-open,.card-tap,.card-back,.card-row-button,#cardBuy,#cardRefund,#cardPay,#cardCheck,#cardStart')].filter(e=>e.getBoundingClientRect().height<43.5).map(e=>e.innerText);return{over:document.documentElement.scrollWidth-innerWidth,small,bad:/NaN|undefined|null|Infinity/.test(box.innerText),leak:m&&v?/Rp\s?\d|\d[.,]\d{3}/.test(box.innerText):false}},[view,masked])
+      const r=await q.evaluate(([v,m])=>{S.masked=m;S.page='home';S.cardView=v;renderApp();const box=document.getElementById('page');const small=[...box.querySelectorAll('.card-open,.card-tap,.card-back,.card-row-button,#cardBuy,#cardRefund,#cardPay,#cardCheck,#cardStart')].filter(e=>e.getBoundingClientRect().height<43.5).map(e=>e.innerText);return{over:document.documentElement.scrollWidth-innerWidth,small,bad:/NaN|undefined|null|Infinity/.test(box.innerText),leak:m&&v?/Rp\s?\d|\d[.,]\d{3}/.test(box.innerText):false}},[view,masked])
       assert.deepEqual(r,{over:0,small:[],bad:false,leak:false},`${width} ${scheme} ${JSON.stringify(view)} masked ${masked}`)
     }
     for(const f of [`openCardEntry('expense',null,{account_id:'cc_one'})`,`openBillCheck('cc_one')`,`openCardBase('cc_one')`,`openCardPayment('cc_one')`,`openOpeningBill('cc_two')`,`openCardLimit()`]){const over=await q.evaluate(f=>{S.masked=false;eval(f);const m=document.querySelector('.modal');return m.scrollWidth-m.clientWidth},f);assert.equal(over,0,`${width} ${f}`)}

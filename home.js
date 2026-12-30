@@ -4,21 +4,20 @@
 
 /* ---------- Menu ---------- */
 const HOME_TABS=[['home','dashboard','Home'],['transactions','receivable','Transactions'],['all','menu','All']];
-const MONTH_PAGES=['transactions','budgets','cash','owed','monthly','analysis','portfolio'];
-// [page, name, what it is for, name on a wide screen]. 'report' opens the report choice instead of a page.
+const MONTH_PAGES=['transactions','budgets','cash','owed','monthly','portfolio'];
+// [page, name, what it is for, name on a wide screen].
 function menuGroups(){
   return [
-    ['Ongoing',[['transactions','Transactions','Search, edit and delete'],['cash','Cash accounts','Balances and reconciliation'],['budgets','Budgets','What is left in each budget'],...(cardMenuAvailable()?[['cards','Credit cards','Spending, limit and bills']]:[]),['investments','Investments','Each one, and everything by institution'],['owed','People who owe you','Loans and shared bills']]],
-    ['Forecasts',[['portfolio','Portfolio','Holdings, forecast and month-end snapshot','Total and cash'],['deploy','Available to deploy','What you can invest now']]],
-    ['Records',[['monthly','Monthly','Figures, reconciliation and analysis','Monthly figures'],['analysis','Spending analysis','Where the money went'],['report','Monthly report','Full or focused, as PDF']]],
-    ['App',[['dashboard','Dashboard','The daily position on one page'],['settings','Settings','Sync, PIN, theme and updates']]]
+    ['Ongoing',[['transactions','Transactions','Search, edit and delete'],['update','Monthly update','Every balance and value on one page'],['budgets','Budgets','What is left in each budget'],...(cardMenuAvailable()?[['cards','Credit cards','Spending, limit and bills']]:[]),['investments','Investments','Each one, and everything by institution'],['owed','People who owe you','Loans and shared bills']]],
+    ['Forecasts',[['portfolio','Portfolio','Forecast, what you can invest now and month-end','Total and cash']]],
+    ['Records',[['monthly','Monthly','Figures and where the money went','Monthly figures']]],
+    ['App',[['settings','Settings','Sync, PIN, theme and updates']]]
   ];
 }
 const entryName=e=>wideScreen.matches&&e[3]||e[1];
 function pageTitle(page){if(page==='home')return 'PortOS';if(page==='all')return 'All';const entry=menuGroups().flatMap(g=>g[1]).find(e=>e[0]===page);return entry?entryName(entry):'PortOS'}
 // The tab where the steps started. A page that is not a tab belongs to All.
 function currentTab(){const page=(S.cardStack?.[0]||S).page;return HOME_TABS.some(t=>t[0]===page)?page:'all'}
-function openReportFromMenu(){if(reportMonthIsFuture(S.month))S.month=currentAnalysisMonth();openReportSetup()}
 
 /* ---------- Left to spend ---------- */
 /* Budgeted: categories with a plan above zero. Outside: spending without a monthly budget, listed but not subtracted.
@@ -53,10 +52,15 @@ const budgetNote=(used,plan,month)=>`${compact(used)} of ${compact(plan)} spent.
 const billOverNote=split=>split.over&&!S.masked?`Includes ${compact(split.over)} that bills went over.`:'';
 function billNames(split){const names=[...new Set(split.waiting.map(r=>categoryShortName(r.id)))],more=names.length-3;return more>0?`${names.slice(0,3).join(', ')} and ${more} more`:names.join(', ')}
 const toComeHtml=split=>`<span class="budget-head to-come"><span>Still to be charged<small>${split.waiting.length?esc(billNames(split)):'Every bill of this month is paid'}</small></span><b>${compact(split.toCome)}</b></span>`;
+// What is left, spread over the days that are left, today included.
+function dailyAllowanceHtml(left,month){
+  if(!isCurrentMonth(month)||left<=0)return '';const days=cardLastDay(month)-localDateParts(new Date()).day+1;
+  return `<div class="metric-sub daily-allowance">About ${compact(left/days)} a day until the end of the month, today included</div>`;
+}
 // The card above the list of budgets, for phone and wide screens.
 function budgetSummaryHtml(b,month){
   const split=budgetSplit(b),value=split?split.free:b.left,used=split?split.used:b.spent,plan=split?split.plan:b.plan,over=split?billOverNote(split):'';
-  return `<div class="card"><div class="metric-label">${split?'Free to spend':'Left to spend'} · ${esc(monthLabel(month))}</div><div class="metric-value ${leftTone(value)}">${leftTone(value)?leftText(value):compact(value)}</div>${budgetBar(used,plan,month)}<div class="metric-sub">${budgetNote(used,plan,month)}${over?` ${over}`:''}</div>${split?toComeHtml(split):''}</div>`;
+  return `<div class="card"><div class="metric-label">${split?'Free to spend':'Left to spend'} · ${esc(monthLabel(month))}</div><div class="metric-value ${leftTone(value)}">${leftTone(value)?leftText(value):compact(value)}</div>${budgetBar(used,plan,month)}<div class="metric-sub">${budgetNote(used,plan,month)}${over?` ${over}`:''}</div>${dailyAllowanceHtml(value,month)}${split?toComeHtml(split):''}</div>`;
 }
 
 /* ---------- Bank logos and stacks of cards ---------- */
@@ -150,7 +154,7 @@ function cardAlerts(){
 const pageLink=(page,label)=>`<button type="button" class="link-btn" data-open="${page}" data-month-now>${label}</button>`;
 const homeTitle=(title,page='',label='Details')=>`<h2 class="section-title">${title}${page?pageLink(page,label):''}</h2>`;
 const homeRow=(open,label,sub,value='',cls='')=>`<button type="button" class="list-row" ${open}><span>${label}${sub?`<small>${sub}</small>`:''}</span>${value?`<b class="${cls}">${value}</b>`:''}${uiIcon('chevronRight')}</button>`;
-function bindOpen(){qa('[data-open]').forEach(b=>b.onclick=()=>b.dataset.open==='report'?openReportFromMenu():openStep(b.dataset.open,{month:'monthNow' in b.dataset?currentAnalysisMonth():''}))}
+function bindOpen(){qa('[data-open]').forEach(b=>b.onclick=()=>{if(b.classList.contains('alert'))S.updateMonth='';openStep(b.dataset.open,{month:'monthNow' in b.dataset?currentAnalysisMonth():''})})}
 
 function homeBudgetHtml(month){
   const b=leftToSpend(month),name=new Date(`${month}-01T00:00:00`).toLocaleDateString('en-GB',{month:'long'}),now=isCurrentMonth(month),days=now?cardLastDay(month)-localDateParts(new Date()).day:0;
@@ -173,15 +177,14 @@ function renderHome(){
   const cash=cashStackItems(month),investments=own.groups.reduce((s,g)=>s+g.investmentSubtotal,0),alerts=dashboardAlertHtml(month),cards=cardAlerts(),cardsHtml=homeCardsHtml(month);
   const part=(side,html)=>html?`<section class="part" data-side="${side}">${html}</section>`:'';
   $('page').innerHTML=`<div class="parts">
-  ${part('left',`<div class="hero dashboard-portfolio-summary home-hero"><button type="button" class="home-own" data-open="dashboard" data-month-now><span class="metric-label">What I own</span><span class="hero-value">${compact(own.total)}</span><span class="home-growth">${growthText(growth)}</span>${uiIcon('chevronRight')}</button><button type="button" class="home-forecast" data-open="portfolio" data-month-now><span>End of ${esc(monthLabel(month))}, forecast ${compact(end)}</span>${uiIcon('chevronRight')}</button></div>
-  <div class="shortcuts"><button type="button" id="homeSpend">${uiIcon('expense')}Add spending</button><button type="button" id="homeTransfer">${uiIcon('transfer')}Transfer</button><button type="button" id="homeReport">${uiIcon('monthly')}Monthly report</button></div>`)}
+  ${part('left',`<div class="hero dashboard-portfolio-summary home-hero"><button type="button" class="home-own" data-open="investments" data-month-now><span class="metric-label">What I own</span><span class="hero-value">${compact(own.total)}</span><span class="home-growth">${growthText(growth)}</span><span class="home-growth home-invested">${compact(investments)} of it in investments</span>${uiIcon('chevronRight')}</button><button type="button" class="home-forecast" data-open="portfolio" data-month-now><span>End of ${esc(monthLabel(month))}, forecast ${compact(end)}</span>${uiIcon('chevronRight')}</button></div>
+  <div class="shortcuts"><button type="button" id="homeSpend">${uiIcon('expense')}Add spending</button><button type="button" id="homeTransfer">${uiIcon('transfer')}Transfer</button></div>`)}
   ${part('left',homeTitle(budgetTitle(month),'budgets','All budgets')+homeBudgetHtml(month))}
-  ${part('right',homeTitle('Cash accounts','cash')+(cash.length?`<div class="stack-total"><span>Total</span><strong>${compact(cash.reduce((s,x)=>s+x.amount,0))}</strong></div>${stackHtml('cash','Cash accounts',cash)}`:'<div class="card empty">No cash accounts.</div>'))}
-  ${part('left',homeTitle('Investments','investments')+`<div class="card list-card">${homeRow('data-open="investments" data-month-now','Total',own.closed?'At market value where available':'Waiting for the first month-end snapshot',compact(investments))}</div>`)}
+  ${part('right',homeTitle('Cash accounts')+(cash.length?`<div class="stack-total"><span>Total</span><strong>${compact(cash.reduce((s,x)=>s+x.amount,0))}</strong></div>${stackHtml('cash','Cash accounts',cash)}`:'<div class="card empty">No cash accounts.</div>'))}
   ${part('right',cardsHtml)}
   ${part('left',alerts||cards.length?`${homeTitle('Alerts')}${alerts}${cards.length?`<div class="dashboard-alerts">${cards.map(a=>`<button type="button" class="alert ${a.level} alert-open" data-card-open="${esc(a.id)}">${uiIcon('alert')}<span>${a.text}</span>${uiIcon('chevronRight')}</button>`).join('')}</div>`:''}`:'')}
   </div>`;
-  $('homeSpend').onclick=()=>openTransactionForm('expense');$('homeTransfer').onclick=()=>openTransactionForm('transfer');$('homeReport').onclick=()=>{S.month=month;openReportSetup()};
+  $('homeSpend').onclick=()=>openTransactionForm('expense');$('homeTransfer').onclick=()=>openTransactionForm('transfer');
   bindOpen();bindCardOpen();bindStacks();arrangeParts();
 }
 function renderAll(){
@@ -192,11 +195,6 @@ function renderTransactions(){
   const y=window.scrollY;
   $('page').innerHTML=recentTransactionsHtml(true);bindMonthNav();bindRecent();
   if(window.scrollY!==y)window.scrollTo({top:y,left:0,behavior:'instant'});
-}
-function renderCash(){
-  const month=S.month,total=Object.values(monthlyLiquidBalances(month)).reduce((s,x)=>s+n(x.amount),0);
-  $('page').innerHTML=`<div class="card"><div class="metric-label">Total cash · ${esc(monthLabel(month))}</div><div class="metric-value">${compact(total)}</div></div><h2 class="section-title">Accounts <span>Update a balance on any day</span></h2>${cashReconciliationHtml(month)}`;
-  bindMonthNav();qa('[data-balance]').forEach(b=>b.onclick=()=>openBalance(b.dataset.balance));
 }
 // One cash account, opened from its card on Home: its balance, what changed it in the month, and its transactions.
 const CASH_ROWS=10;
@@ -209,8 +207,8 @@ function accountFlowsHtml(month,id){
 }
 function renderCashAccount(){
   const month=S.month,id=key(S.cardView.id),r=cashMovement(month).find(x=>x.id===id);
-  // The account is no longer a cash account: show the page with all of them instead.
-  if(!r){S.cardView=null;renderNav();renderTopbar();renderPage();return}
+  // The account is no longer a cash account: go to Home instead.
+  if(!r){navigateToPage('home');return}
   const basis=dashboardCashBalanceBasis(id,month,monthlyLiquidBalances(month)[id]),repaid=reportCashRows(month).find(x=>x.id===id)?.reimbursementIn||0;
   const list=transactions(month).filter(t=>flowForAccount(t,id)).sort((a,b)=>String(b.transaction_date).localeCompare(String(a.transaction_date))||String(b.created_timestamp).localeCompare(String(a.created_timestamp))),shown=S.cardView.all?list:list.slice(0,CASH_ROWS);
   const before=r.opening===null?'':cardLine(`End of ${esc(monthLabel(addMonths(month,-1)))}`,money(r.opening));
@@ -238,13 +236,19 @@ function renderBudgets(){
   }
   bindMonthNav();groupSections();
 }
+// Growth counts what was put in, so a change in market value is not in it.
+function investmentYear(month,own){
+  const year=month.slice(0,4),start=ytdStartValue(year),growth=own.principalTotal-start;
+  return{growth,share:start?growth/start*100:0,earned:investmentEarningsYtd(year)};
+}
 function renderInvestments(){
   const month=currentAnalysisMonth(),data=dashboardInstitutionSummaryData(month),list=data.groups.flatMap(g=>g.holdings.filter(h=>h.kind==='investment')).sort((a,b)=>b.amount-a.amount||String(a.label).localeCompare(String(b.label))),total=data.groups.reduce((s,g)=>s+g.investmentSubtotal,0);
-  const groups=data.groups.filter(g=>Math.abs(n(g.subtotal))>0.000001||g.holdings.length>0),grand=groups.reduce((s,g)=>s+Math.max(0,n(g.subtotal)),0),share=g=>grand?Math.max(0,n(g.subtotal))/grand*100:0,shareText=v=>v>0&&v<1?'&lt;1%':`${Math.round(v)}%`;
-  $('page').innerHTML=`<div class="card"><div class="metric-label">Total investments</div><div class="metric-value">${compact(total)}</div><div class="metric-sub">${esc(data.closed?'At market value where available':'Waiting for the first month-end snapshot')}</div></div>
+  const groups=data.groups.filter(g=>Math.abs(n(g.subtotal))>0.000001||g.holdings.length>0),grand=groups.reduce((s,g)=>s+Math.max(0,n(g.subtotal)),0),share=g=>grand?Math.max(0,n(g.subtotal))/grand*100:0,shareText=v=>v>0&&v<1?'&lt;1%':`${Math.round(v)}%`,year=investmentYear(month,data);
+  $('page').innerHTML=`<div class="card"><div class="metric-label">Total investments</div><div class="metric-value">${compact(total)}</div><div class="metric-sub">${esc(data.closed?'At market value where available':'Waiting for the first month-end snapshot')}</div><div class="metric-sub">With cash, you own ${compact(data.total)}</div></div>
+  <h2 class="section-title">This year</h2><div class="card list-card"><div class="list-row static"><span>Growth<small>Since the end of last year, from recorded values</small></span><b class="${signTone(year.growth)}">${signed(year.growth)}${S.masked?'':`<small>${pct(year.share)}</small>`}</b></div><div class="list-row static"><span>Investment earnings<small>Coupons and confirmed gains</small></span><b class="${signTone(year.earned)}">${signed(year.earned)}</b></div></div>
   <h2 class="section-title">Each investment</h2><div class="card list-card">${list.map(h=>`<div class="list-row static"><span>${esc(h.label)}<small>${dashboardHoldingBasis(h)}</small></span><b>${compact(h.amount)}</b>${tracksReconciliationValue(h.id)?`<div class="list-action"><button type="button" class="small-btn" data-market-value="${esc(h.id)}" data-market-month="${esc(month)}">Update market value</button></div>`:''}</div>`).join('')||'<div class="empty">No investments yet.</div>'}</div>
   <h2 class="section-title">By institution <span>Everything you own, with cash</span></h2><div class="card list-card"><div class="list-head"><span>Total</span><strong>${compact(data.total)}</strong></div>${groups.map(g=>`<div class="budget-row"><div class="budget-head"><span>${esc(g.name)}</span><b>${compact(g.subtotal)}${S.masked?'':`<em>${shareText(share(g))}</em>`}</b></div>${S.masked?'':`<span class="budget-bar" aria-hidden="true"><span style="width:${share(g).toFixed(1)}%"></span></span>`}<small>${g.holdings.map(h=>`${esc(h.label)} ${compact(h.amount)}`).join(', ')}</small></div>`).join('')}<div class="list-row static"><span>Principal<small>What you put in</small></span><b>${compact(data.principalTotal)}</b></div><div class="list-row static"><span>Unrealised<small>Value now, minus principal</small></span><b class="${S.masked||!data.unrealised?'':data.unrealised<0?'neg':'pos'}">${S.masked||data.unrealised<=0?'':'+'}${compact(data.unrealised)}</b></div></div>
-  <h2 class="section-title">Forecast and month-end</h2><div class="card list-card">${homeRow('data-open="portfolio" data-month-now','Portfolio','Forecast, month-end values and closing')}</div>`;
+  <h2 class="section-title">Forecast and month-end</h2><div class="card list-card">${homeRow('data-open="portfolio" data-month-now','Portfolio','Forecast and what you own at the end of a month')}</div>`;
   qa('[data-market-value]').forEach(b=>b.onclick=()=>openMarketReconciliation(b.dataset.marketValue,b.dataset.marketMonth));bindOpen();groupSections();
 }
 
@@ -272,3 +276,103 @@ function arrangeParts(){
   }
   if(focused&&focused!==document.activeElement&&host.contains(focused))focused.focus({preventScroll:true});
 }
+
+/* ---------- Monthly update ---------- */
+/* Every cash balance and investment value of one month on one page. Only what was typed is saved, with the actions the single
+   forms use. When the last value of a finished month is in, the month is saved too, as "Save provisional snapshot" does. */
+function updateMonths(){const now=currentAnalysisMonth(),first=closedMonths()[0]||now;return allMonths().filter(m=>m>=first&&m<=now).slice(-7).reverse()}
+const updateMonth=()=>{const list=updateMonths(),before=addMonths(currentAnalysisMonth(),-1);return list.includes(S.updateMonth)?S.updateMonth:list.includes(before)?before:list[0]};
+// The finished month that still has to be saved, for the alert on Home.
+function monthWaiting(){const month=addMonths(currentAnalysisMonth(),-1);return closedMonths().length&&month>latestClosed()?month:''}
+function updateRows(month){
+  const expected=balancesForMonth(month,month),before=addMonths(month,-1),last=Object.fromEntries(portfolioRowsForSelectedMonth(before).map(r=>[key(r.instrument_id),n(r.amount)]));
+  const cash=Object.values(maps().accounts).filter(a=>bool(a.include_in_liquid_cash)).sort((a,b)=>n(a.display_order)-n(b.display_order)).map(a=>{
+    const id=key(a.account_id),row=(S.data?.accountBalances||[]).find(b=>b.reporting_month===month&&key(b.account_id)===id&&hasCheckedAmount(b));
+    return{field:`cash:${id}`,id,cash:true,required:true,label:displayAcc(id),saved:row?n(row.actual_balance):null,base:expected[id]?.anchor?Math.round(expected[id].amount):null,baseText:'expected from your entries'};
+  });
+  const invested=Object.values(maps().instruments).filter(i=>bool(i.active)&&(bool(i.allow_update_value)||bool(i.required_for_month_close))&&valuationTypeForInstrument(i)).sort((a,b)=>n(a.display_order)-n(b.display_order)).flatMap(i=>{
+    const id=key(i.instrument_id),type=valuationTypeForInstrument(i),value=(valueType,label,snapshot)=>{const row=activeValuation(id,month,valueType);return{field:`${valueType}:${id}`,id,valueType,snapshot,required:snapshot&&bool(i.required_for_month_close),confirmed:key(row?.status)==='confirmed',label,saved:row?n(row.amount):null,base:snapshot&&id in last?last[id]:null,baseText:`at the end of ${monthLabel(before)}`}};
+    return[value(type,type==='gross_buyback_value'?`${displayInst(id)}, buyback value`:displayInst(id),true)];
+  });
+  return{cash,invested};
+}
+// 53000000, 53.000.000 and 53,000,000 are the same amount. Null is an empty field, NaN is not an amount.
+function typedAmount(text){
+  const t=String(text??'').replace(/\s|^\s*Rp/gi,'').replace('−','-'),grouped=t.match(/^(-?[1-9]\d{0,2}(?:\.\d{3})+)(?:,(\d+))?$/)||t.match(/^(-?[1-9]\d{0,2}(?:,\d{3})+)(?:\.(\d+))?$/);
+  if(t==='')return null;if(grouped)return Number(grouped[1].replace(/[.,]/g,'')+'.'+(grouped[2]||0));
+  return /^-?\d+([.,]\d+)?$/.test(t)?Number(t.replace(',','.')):NaN;
+}
+function updateNote(row,text){
+  if(S.masked)return '';const entered=typedAmount(text),typed=entered!==null,amount=typed?entered:row.saved,base=row.base===null?'':`${compact(row.base)} ${row.baseText}`;
+  if(amount===null)return base;if(!Number.isFinite(amount))return 'This is not an amount.';
+  const gap=row.base===null?null:amount-row.base;
+  return [typed&&amount!==row.saved?`${money(amount)}, not saved yet`:'Saved',gap===null?'':gap?`${signed(gap)} against ${base}`:`the same as ${base}`].filter(Boolean).join('. ');
+}
+function renderUpdate(){
+  const month=updateMonth(),{cash,invested}=updateRows(month),rows=[...cash,...invested],ended=monthHasEnded(month),saved=!!snapshotStatus(month),missing=rows.filter(r=>r.required&&r.saved===null).length;
+  // What was typed for a month stays when another month is chosen.
+  const drafts=S.updateDrafts=S.updateDrafts||{},draft=drafts[month]=drafts[month]||{values:{},late:[],date:today()},textOf=r=>draft.values[r.field]??(r.saved===null?'':String(r.saved));
+  const status=saved?`${monthLabel(month)} is saved. You can still correct a value.`:!ended?`${monthLabel(month)} is not over. You can already update any value.`:missing?`${missing} of ${rows.filter(r=>r.required).length} values still needed. ${monthLabel(month)} is saved when the last one is in.`:!readyToClose(month)?`Every value is in, but ${monthLabel(month)} cannot be saved while a cash account is below zero.`:`Every value is in. Save to finish ${monthLabel(month)}.`;
+  const list=(title,sub,items)=>items.length?`<div>${deskTitle(title,sub)}<div class="card list-card">${items.map(r=>`<label class="list-row static update-row"><span>${esc(r.label)}<small data-note="${esc(r.field)}">${esc(updateNote(r,draft.values[r.field]??''))}</small></span><input type="text" inputmode="decimal" autocomplete="off" name="${esc(r.field)}" value="${S.masked?'':esc(textOf(r))}" placeholder="${S.masked?'Hidden':'Amount'}" ${S.masked?'disabled':''}></label>`).join('')}</div></div>`:'';
+  $('page').innerHTML=`<form id="updateForm" novalidate><div class="card update-head"><div class="update-fields"><div class="field"><label for="updateMonth">Values at the end of</label><select id="updateMonth">${updateMonths().map(m=>`<option value="${m}" ${m===month?'selected':''}>${esc(monthLabel(m))}${isCurrentMonth(m)?', so far':''}</option>`).join('')}</select></div><div class="field"><label for="updateDate">Checked on</label><input id="updateDate" type="date" value="${esc(draft.date)}" required></div></div><p class="metric-sub">${esc(status)}</p>${S.masked?'<p class="metric-sub">Show values to change them.</p>':''}</div>
+  <div class="desk-columns even">${list('Cash accounts','',cash)}${list('Investments','',invested)}</div><p class="card-note">Leave a line empty to skip it.</p><div class="modal-actions update-actions"><button type="submit" class="btn btn-primary" ${S.masked?'disabled':''}>Save values</button></div></form>`;
+  $('updateMonth').onchange=e=>{S.updateMonth=e.target.value;renderPage()};$('updateDate').onchange=e=>{draft.date=e.target.value};
+  qa('.update-row input').forEach(input=>input.oninput=()=>{const row=rows.find(r=>r.field===input.name);draft.values[row.field]=input.value;q(`[data-note="${CSS.escape(row.field)}"]`).textContent=updateNote(row,input.value)});
+  $('updateForm').onsubmit=e=>{e.preventDefault();saveUpdate(e.target,month,rows)};
+}
+async function saveUpdate(form,month,rows){
+  // Late: saved as a value, but not yet in the copy of a saved month, because something failed on the way. It is sent again.
+  const draft=S.updateDrafts[month],late=r=>draft.late.includes(r.field);rows.filter(late).forEach(r=>{if(!draft.values[r.field]?.trim())draft.values[r.field]=String(r.saved)});
+  // A value typed again also counts when the saved month has another one, for example after a reload.
+  const copyRows=snapshotStatus(month)?rawRowsAt(month):[],inMonth=r=>{const line=r.cash||r.snapshot?copyRows.find(x=>key(x.instrument_id)===r.id):null;return line?n(line.amount):null};
+  const changed=rows.filter(r=>{const t=typedAmount(draft.values[r.field]);return t!==null&&(late(r)||t!==r.saved||inMonth(r)!==null&&t!==inMonth(r))});
+  const wrong=changed.find(r=>{const t=typedAmount(draft.values[r.field]);return !Number.isFinite(t)||!r.cash&&t<0});if(wrong)return toast(`Check the amount of ${wrong.label}.`);
+  if(!draft.date)return toast('Enter the date you checked the values.');
+  const finish=()=>monthHasEnded(month)&&!snapshotStatus(month)&&readyToClose(month);if(!changed.length&&!finish())return toast('Nothing new to save.');
+  let done=0;
+  try{
+    for(const r of changed){
+      setFormBusy(form,true,`Saving ${done+1} of ${changed.length}…`);const amount=String(typedAmount(draft.values[r.field]));
+      if(r.cash)await post('saveAccountBalance',{balance:{reporting_month:month,account_id:r.id,actual_balance:amount,balance_observed_date:draft.date,source:'banking_app'}});
+      else{const statement=r.confirmed;await post(statement?'confirmValuation':'saveValuation',{valuation:{reporting_month:month,instrument_id:r.id,value_type:r.valueType,amount,source:statement?'bank_statement':'app_display',status:statement?'confirmed':'provisional',[statement?'statement_received_date':'value_observed_date']:draft.date}})}
+      done++;delete draft.values[r.field];r.typed=Number(amount);if(snapshotStatus(month)&&(r.cash||r.snapshot)&&!late(r))draft.late.push(r.field);
+    }
+    setFormBusy(form,true,'Refreshing app data…');
+    // A saved month keeps its own copy of the values, so a correction is written there too.
+    const status=snapshotStatus(month),copy=changed.filter(r=>r.cash||r.snapshot);
+    if(status&&copy.length){const own=rawRowsAt(month).map(r=>({instrument_id:r.instrument_id,amount:r.amount,value_basis:r.value_basis,source_reference:r.source_reference,notes:r.notes}));copy.forEach(r=>{const line=own.find(x=>key(x.instrument_id)===r.id);if(line)line.amount=r.typed;else own.push({instrument_id:r.id,amount:r.typed,value_basis:'compiled_month_end'})});await post('saveMonthSnapshot',{reporting_month:month,status,rows:own});draft.late=[]}
+    if(!await syncData(false,false))return toast('Saved to Google Sheets, but app refresh failed — tap Sync.');
+    if(finish()){await post('saveMonthSnapshot',{reporting_month:month,status:canConfirmMonth(month)?'confirmed_closed':'provisional_closed',rows:estimateHoldingRows(month).map(r=>({instrument_id:r.instrument_id,amount:r.amount,value_basis:r.value_basis,notes:'Saved from app month-end workflow'}))});await syncData(false,false);return toast(`${monthLabel(month)} is complete and saved.`)}
+    toast(`${done} ${done===1?'value':'values'} saved.`);
+  }catch(err){await syncData(false,false);toast(done?`${done} of ${changed.length} saved. ${err.message}`:err.message)}
+}
+
+/* ---------- What you own, on Portfolio ---------- */
+/* Two amounts per line. A month that is running or still to come: now, and expected at its end. A finished month: the month before, and its end.
+   Cash is one line, because the forecast is for all cash together. Each account is on Home. */
+const HOLDING_GROUPS={'Liquid Cash':'Cash accounts','Saving Goal':'Savings goals','Fixed Income':'Bonds and deposits','Market / Valuation Assets':'Funds, shares and gold','Retirement':'Retirement','Receivables':'People who owe you'};
+function holdingsData(month){
+  const past=selectedMonthStatus(month)==='past',before=beforeMonth(month),first=past?rowsAt(before):portfolioRecordedRows(currentAnalysisMonth()),last=portfolioRowsForSelectedMonth(month),groups={};
+  [first,last].forEach((rows,k)=>rows.forEach(r=>{
+    const id=key(r.instrument_id),name=id==='__forecast_adjustment__'?'Liquid Cash':groupLabelFor(id),g=groups[name]=groups[name]||{name:HOLDING_GROUPS[name]||name,amounts:[0,0],items:{}};
+    const item=g.items[id]=g.items[id]||{label:displayInst(id),amounts:[0,0]};g.amounts[k]+=n(r.amount);item.amounts[k]+=n(r.amount);
+  }));
+  const order=Object.keys(HOLDING_GROUPS),some=x=>x.amounts.some(v=>Math.abs(v)>0.5);
+  const list=Object.keys(groups).filter(x=>some(groups[x])).sort((a,b)=>(order.indexOf(a)+99)%99-(order.indexOf(b)+99)%99).map(x=>({...groups[x],items:['Liquid Cash','Receivables'].includes(x)?[]:Object.values(groups[x].items).filter(some).sort((a,b)=>b.amounts[1]-a.amounts[1])}));
+  return{past,before,list,total:[0,1].map(k=>rowsTotal(k?last:first))};
+}
+function holdingsHtml(month){
+  const {past,before,list,total}=holdingsData(month),name=monthLabel(month),change=([a,b])=>S.masked||Math.abs(b-a)<1?'':`<small class="${signTone(b-a)}">${signed(b-a)}</small>`;
+  const line=(label,amounts,group)=>({group,cells:[group?esc(label):`<span class="own-item">${esc(label)}</span>`,compact(amounts[0]),`${group?compact(amounts[1]):`<b>${compact(amounts[1])}</b>`}${change(amounts)}`]});
+  return tableCard(deskTable('What you own',[['Type'],[past?(before==='OPENING'?'At the start':`End of ${esc(monthLabel(before))}`):'Now','num'],[past?`End of ${esc(name)}`:`Expected, end of ${esc(name)}`,'num']],list.flatMap(g=>[line(g.name,g.amounts,true),...g.items.map(i=>line(i.label,i.amounts,false))]),{cls:'holdings-table',foot:['Total',compact(total[0]),`${compact(total[1])}${change(total)}`]}));
+}
+// Planned top-ups stay in cash until they are recorded, as in the cash forecast.
+function plannedInCashNote(month){const data=forecastData(),planned=selectedMonthStatus(month)==='past'?0:n(data.planned[data.months.indexOf(month)]);return S.masked||planned<1?'':`<p class="card-note">Cash at the end of ${esc(monthLabel(month))} includes ${compact(planned)} you plan to invest by then.</p>`}
+// What is left to do for the month on screen. Entering values and saving the month happen on Monthly update.
+function monthValuesHtml(month){
+  if(!updateMonths().includes(month))return '';
+  const {cash,invested}=updateRows(month),missing=[...cash,...invested].filter(r=>r.required&&r.saved===null).length,name=monthLabel(month);
+  const [title,text]=snapshotStatus(month)?[`${name} is saved`,'Correct a value']:monthHasEnded(month)?[missing?`${name} still needs ${missing} ${missing===1?'value':'values'}`:`${name} is ready to save`,'Open Monthly update']:['Update a value','Any balance or investment, on any day'];
+  return `<div class="card list-card month-values"><button type="button" class="list-row" id="monthValues"><span>${esc(title)}<small>${esc(text)}</small></span>${uiIcon('chevronRight')}</button></div>`;
+}
+function bindMonthValues(){const b=$('monthValues');if(b)b.onclick=()=>{S.updateMonth=S.month;navigateToPage('update')}}
