@@ -247,5 +247,5 @@ select option,select optgroup{background:var(--solid);color:var(--ink)}
 .update-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:8px}.update-fields .field{margin:0;min-width:0}.update-fields label{display:block;margin-bottom:4px;color:var(--ink-3);font-size:12px;line-height:16px}
 .look :is(.update-fields :is(select,input),.update-row input){box-sizing:border-box;width:100%;height:44px;padding:0 12px;border:1px solid var(--line-strong);border-radius:12px;background:var(--surface);color:var(--ink);font:inherit;font-size:16px}
 .look .update-fields :is(select,input):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.look .update-row{display:grid;grid-template-columns:minmax(0,1fr) 148px;align-items:center;gap:12px;cursor:default}.look .update-row input{text-align:right;font-variant-numeric:tabular-nums;-moz-appearance:textfield}.update-row input::-webkit-inner-spin-button{display:none}
+.look .update-row{display:grid;grid-template-columns:minmax(0,1fr) 148px;align-items:center;gap:12px;cursor:default}.look .update-row input{text-align:right;font-variant-numeric:tabular-nums}
 .update-actions .btn{width:100%}@media(min-width:980px){.look.page-update{max-width:1480px;margin:0}.update-actions .btn{width:auto}.update-fields{max-width:420px}}

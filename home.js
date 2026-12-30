@@ -154,7 +154,7 @@ function cardAlerts(){
 const pageLink=(page,label)=>`<button type="button" class="link-btn" data-open="${page}" data-month-now>${label}</button>`;
 const homeTitle=(title,page='',label='Details')=>`<h2 class="section-title">${title}${page?pageLink(page,label):''}</h2>`;
 const homeRow=(open,label,sub,value='',cls='')=>`<button type="button" class="list-row" ${open}><span>${label}${sub?`<small>${sub}</small>`:''}</span>${value?`<b class="${cls}">${value}</b>`:''}${uiIcon('chevronRight')}</button>`;
-function bindOpen(){qa('[data-open]').forEach(b=>b.onclick=()=>openStep(b.dataset.open,{month:'monthNow' in b.dataset?currentAnalysisMonth():''}))}
+function bindOpen(){qa('[data-open]').forEach(b=>b.onclick=()=>{if(b.classList.contains('alert'))S.updateMonth='';openStep(b.dataset.open,{month:'monthNow' in b.dataset?currentAnalysisMonth():''})})}
 
 function homeBudgetHtml(month){
   const b=leftToSpend(month),name=new Date(`${month}-01T00:00:00`).toLocaleDateString('en-GB',{month:'long'}),now=isCurrentMonth(month),days=now?cardLastDay(month)-localDateParts(new Date()).day:0;
@@ -296,18 +296,24 @@ function updateRows(month){
   });
   return{cash,invested};
 }
+// 53000000, 53.000.000 and 53,000,000 are the same amount. Null is an empty field, NaN is not an amount.
+function typedAmount(text){
+  const t=String(text??'').replace(/\s|^\s*Rp/gi,'').replace('−','-'),grouped=t.match(/^(-?[1-9]\d{0,2}(?:\.\d{3})+)(?:,(\d+))?$/)||t.match(/^(-?[1-9]\d{0,2}(?:,\d{3})+)(?:\.(\d+))?$/);
+  if(t==='')return null;if(grouped)return Number(grouped[1].replace(/[.,]/g,'')+'.'+(grouped[2]||0));
+  return /^-?\d+([.,]\d+)?$/.test(t)?Number(t.replace(',','.')):NaN;
+}
 function updateNote(row,text){
-  if(S.masked)return '';const typed=text.trim()!=='',amount=typed?Number(text):row.saved,base=row.base===null?'':`${compact(row.base)} ${row.baseText}`;
-  if(amount===null||!Number.isFinite(amount))return base;
+  if(S.masked)return '';const entered=typedAmount(text),typed=entered!==null,amount=typed?entered:row.saved,base=row.base===null?'':`${compact(row.base)} ${row.baseText}`;
+  if(amount===null)return base;if(!Number.isFinite(amount))return 'This is not an amount.';
   const gap=row.base===null?null:amount-row.base;
   return [typed&&amount!==row.saved?`${money(amount)}, not saved yet`:'Saved',gap===null?'':gap?`${signed(gap)} against ${base}`:`the same as ${base}`].filter(Boolean).join('. ');
 }
 function renderUpdate(){
   const month=updateMonth(),{cash,invested}=updateRows(month),rows=[...cash,...invested],ended=monthHasEnded(month),saved=!!snapshotStatus(month),missing=rows.filter(r=>r.required&&r.saved===null).length;
-  if(S.updateDraft?.month!==month)S.updateDraft={month,values:{},late:[],date:today()};
-  const draft=S.updateDraft,textOf=r=>draft.values[r.field]??(r.saved===null?'':String(r.saved));
+  // What was typed for a month stays when another month is chosen.
+  const drafts=S.updateDrafts=S.updateDrafts||{},draft=drafts[month]=drafts[month]||{values:{},late:[],date:today()},textOf=r=>draft.values[r.field]??(r.saved===null?'':String(r.saved));
   const status=saved?`${monthLabel(month)} is saved. You can still correct a value.`:!ended?`${monthLabel(month)} is not over. You can already update any value.`:missing?`${missing} of ${rows.filter(r=>r.required).length} values still needed. ${monthLabel(month)} is saved when the last one is in.`:!readyToClose(month)?`Every value is in, but ${monthLabel(month)} cannot be saved while a cash account is below zero.`:`Every value is in. Save to finish ${monthLabel(month)}.`;
-  const list=(title,sub,items)=>items.length?`<div>${deskTitle(title,sub)}<div class="card list-card">${items.map(r=>`<label class="list-row static update-row"><span>${esc(r.label)}<small data-note="${esc(r.field)}">${esc(updateNote(r,draft.values[r.field]??''))}</small></span><input type="number" step="any" ${r.cash?'':'min="0"'} inputmode="decimal" name="${esc(r.field)}" value="${S.masked?'':esc(textOf(r))}" placeholder="${S.masked?'Hidden':'Amount'}" ${S.masked?'disabled':''}></label>`).join('')}</div></div>`:'';
+  const list=(title,sub,items)=>items.length?`<div>${deskTitle(title,sub)}<div class="card list-card">${items.map(r=>`<label class="list-row static update-row"><span>${esc(r.label)}<small data-note="${esc(r.field)}">${esc(updateNote(r,draft.values[r.field]??''))}</small></span><input type="text" inputmode="decimal" autocomplete="off" name="${esc(r.field)}" value="${S.masked?'':esc(textOf(r))}" placeholder="${S.masked?'Hidden':'Amount'}" ${S.masked?'disabled':''}></label>`).join('')}</div></div>`:'';
   $('page').innerHTML=`<form id="updateForm" novalidate><div class="card update-head"><div class="update-fields"><div class="field"><label for="updateMonth">Values at the end of</label><select id="updateMonth">${updateMonths().map(m=>`<option value="${m}" ${m===month?'selected':''}>${esc(monthLabel(m))}${isCurrentMonth(m)?', so far':''}</option>`).join('')}</select></div><div class="field"><label for="updateDate">Checked on</label><input id="updateDate" type="date" value="${esc(draft.date)}" required></div></div><p class="metric-sub">${esc(status)}</p>${S.masked?'<p class="metric-sub">Show values to change them.</p>':''}</div>
   <div class="desk-columns even">${list('Cash accounts','',cash)}${list('Investments','',invested)}</div><p class="card-note">Leave a line empty to skip it.</p><div class="modal-actions update-actions"><button type="submit" class="btn btn-primary" ${S.masked?'disabled':''}>Save values</button></div></form>`;
   $('updateMonth').onchange=e=>{S.updateMonth=e.target.value;renderPage()};$('updateDate').onchange=e=>{draft.date=e.target.value};
@@ -316,17 +322,17 @@ function renderUpdate(){
 }
 async function saveUpdate(form,month,rows){
   // Late: saved as a value, but not yet in the copy of a saved month, because something failed on the way. It is sent again.
-  const draft=S.updateDraft,late=r=>draft.late.includes(r.field);rows.filter(late).forEach(r=>{if(!draft.values[r.field]?.trim())draft.values[r.field]=String(r.saved)});
+  const draft=S.updateDrafts[month],late=r=>draft.late.includes(r.field);rows.filter(late).forEach(r=>{if(!draft.values[r.field]?.trim())draft.values[r.field]=String(r.saved)});
   // A value typed again also counts when the saved month has another one, for example after a reload.
   const copyRows=snapshotStatus(month)?rawRowsAt(month):[],inMonth=r=>{const line=r.cash||r.snapshot?copyRows.find(x=>key(x.instrument_id)===r.id):null;return line?n(line.amount):null};
-  const changed=rows.filter(r=>{const t=(draft.values[r.field]??'').trim();return t!==''&&(late(r)||Number(t)!==r.saved||inMonth(r)!==null&&Number(t)!==inMonth(r))});
-  const wrong=changed.find(r=>!Number.isFinite(Number(draft.values[r.field]))||!r.cash&&Number(draft.values[r.field])<0);if(wrong)return toast(`Check the amount of ${wrong.label}.`);
+  const changed=rows.filter(r=>{const t=typedAmount(draft.values[r.field]);return t!==null&&(late(r)||t!==r.saved||inMonth(r)!==null&&t!==inMonth(r))});
+  const wrong=changed.find(r=>{const t=typedAmount(draft.values[r.field]);return !Number.isFinite(t)||!r.cash&&t<0});if(wrong)return toast(`Check the amount of ${wrong.label}.`);
   if(!draft.date)return toast('Enter the date you checked the values.');
   const finish=()=>monthHasEnded(month)&&!snapshotStatus(month)&&readyToClose(month);if(!changed.length&&!finish())return toast('Nothing new to save.');
   let done=0;
   try{
     for(const r of changed){
-      setFormBusy(form,true,`Saving ${done+1} of ${changed.length}…`);const amount=draft.values[r.field].trim();
+      setFormBusy(form,true,`Saving ${done+1} of ${changed.length}…`);const amount=String(typedAmount(draft.values[r.field]));
       if(r.cash)await post('saveAccountBalance',{balance:{reporting_month:month,account_id:r.id,actual_balance:amount,balance_observed_date:draft.date,source:'banking_app'}});
       else{const statement=r.confirmed;await post(statement?'confirmValuation':'saveValuation',{valuation:{reporting_month:month,instrument_id:r.id,value_type:r.valueType,amount,source:statement?'bank_statement':'app_display',status:statement?'confirmed':'provisional',[statement?'statement_received_date':'value_observed_date']:draft.date}})}
       done++;delete draft.values[r.field];r.typed=Number(amount);if(snapshotStatus(month)&&(r.cash||r.snapshot)&&!late(r))draft.late.push(r.field);

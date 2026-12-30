@@ -46,6 +46,21 @@ await test('wrong amounts are not sent; a bank account below zero is allowed; a 
   const {'cash:ops':ops,'cash:wallet':wallet,...rest}=ALL;await fill(p,rest);r=await save(w,p);assert.equal(r.said,'4 values saved.');assert.match(await text(p,'.update-head'),/cannot be saved while a cash account is below zero/);await fill(p,{'cash:ops':ops});assert.equal((await save(w,p)).said,'May 2027 is complete and saved.');await w.close()
 })
 
+await test('text that is not an amount stops the save, also typed with the keyboard; dots and commas are read as thousands',async()=>{
+  const w=await world({day:'2027-06-01'}),p=await w.open(390);await go(p,'update');const type=async(name,t)=>{await p.fill(field(name),'');await p.locator(field(name)).pressSequentially(t)}
+  for(const bad of ['1e','--5','5-3','53.00.000','abc','1.500,000.5']){await fill(p,{'cash:ops':1*M});await type('market_value:luna',bad);assert.equal(await text(p,'[data-note="market_value:luna"]'),'This is not an amount.');const r=await save(w,p);assert.equal(r.said,'Check the amount of Demo Luna Fund.',bad);assert.equal(r.sent.length,0);assert.equal(await p.inputValue(field('market_value:luna')),bad)}
+  // Also when every value is in, so that Save alone would close the month.
+  await w.close();const v=await world(),d=await v.open(390),retype=async(name,t)=>{await d.fill(field(name),'');await d.locator(field(name)).pressSequentially(t)};await go(d,'update');await d.selectOption('#updateMonth','2027-05');await fill(d,ALL);await save(v,d);await d.clock.setFixedTime(new Date('2027-06-01T12:00:00'));await d.evaluate(()=>unlock());await go(d,'update')
+  await retype('market_value:orbit','1e');let r=await save(v,d);assert.equal(r.said,'Check the amount of Demo Orbit.');assert.equal(r.sent.length,0)
+  await retype('market_value:luna','53.500.000');assert.match(await text(d,'[data-note="market_value:luna"]'),/Rp 53,500,000, not saved yet/);await retype('market_value:orbit','21,000,000');await retype('cash:wallet','Rp 300.500,75');r=await save(v,d);assert.deepEqual(r.sent.map(x=>[x.action,Number(x.balance?.actual_balance??x.valuation?.amount??0)]),[['saveAccountBalance',300500.75],['saveValuation',53.5*M],['saveMonthSnapshot',0]])
+  await v.close()
+})
+
+await test('typed values stay with their month, and the alert opens the month it names',async()=>{
+  const w=await world({day:'2027-06-01'}),p=await w.open(390);await go(p,'update');await fill(p,{'cash:ops':9*M});await p.selectOption('#updateMonth','2027-04');assert.notEqual(await p.inputValue(field('cash:ops')),'9000000');await p.selectOption('#updateMonth','2027-05');assert.equal(await p.inputValue(field('cash:ops')),'9000000')
+  await p.selectOption('#updateMonth','2027-04');await go(p,'home');await p.click('.alert[data-open=update]');assert.equal(await p.inputValue('#updateMonth'),'2027-05');await w.close()
+})
+
 await test('the running month: any value on any day, and the month is not saved',async()=>{
   const w=await world(),p=await w.open(390);assert.equal(await p.locator('.alert[data-open=update]').count(),0);await go(p,'update');assert.equal(await p.inputValue('#updateMonth'),'2027-04');await p.selectOption('#updateMonth','2027-05');assert.match(await text(p,'.update-head'),/May 2027 is not over/)
   await fill(p,ALL);const r=await save(w,p);assert.equal(r.said,'6 values saved.');assert.ok(r.sent.every(x=>x.action!=='saveMonthSnapshot'));assert.equal(await p.evaluate(()=>S.updateMonth),'2027-05');assert.equal(await p.evaluate(()=>snapshotStatus('2027-05')||''),'');await w.close()
@@ -111,7 +126,10 @@ await test('You can invest now: planned costs of this month and the next three a
   assert.equal(before.left,before.bank-10*M-1.9*M);assert.equal(paid.left,before.left);assert.equal(part.left,before.left);assert.equal(part.costs[0][2],1*M);assert.equal(more.left,before.left-.5*M);assert.equal(more.costs.length,1)
   // Two rows for one category and month are one cost, so a payment counts once.
   await p.evaluate(()=>S.data.monthlyPlan.push({reporting_month:'2027-08',section:'sinking',category_id:'trip',planned_amount:-5e5,plan_classification:'draw',active:true}));assert.deepEqual((await now('2027-08',.5*M)).costs[0],['2027-08','Demo Trip',1.5*M]);await p.evaluate(()=>S.data.monthlyPlan.pop())
-  await go(p,'portfolio');const card=await text(p,'.portfolio-deploy');assert.match(card,/Demo Trip/);assert.match(card,/Aug 2027/);const plan=await p.evaluate(()=>['2027-07','2027-08'].map(m=>budgetFrameworkData(m).postInvestmentSurplusPlan));assert.equal(plan[0]-plan[1],1.5*M);await w.close()
+  await go(p,'portfolio');const card=await text(p,'.portfolio-deploy');assert.match(card,/Demo Trip/);assert.match(card,/Aug 2027/);
+  // "Now" is the running month, also when the rest of the page shows another one, on the phone and wide.
+  for(const width of [390,1280]){const d=await w.open(width);await go(d,'portfolio');const now=await text(d,'.portfolio-deploy');assert.ok(now.includes(await d.evaluate(()=>compact(availableToDeployData(currentAnalysisMonth()).available))));for(const by of [1,3,-1]){await d.evaluate(by=>setMonth(by),by);assert.equal(await text(d,'.portfolio-deploy'),now)}}
+  assert.doesNotMatch(await p.evaluate(()=>budgetKpiHtml({...budgetFrameworkData('2027-05'),comparison:false})),/sinking|set-aside/i);const plan=await p.evaluate(()=>['2027-07','2027-08'].map(m=>budgetFrameworkData(m).postInvestmentSurplusPlan));assert.equal(plan[0]-plan[1],1.5*M);await w.close()
 })
 await test('Where the money went on Monthly and the amount a day on Budgets',async()=>{
   const w=await world()
