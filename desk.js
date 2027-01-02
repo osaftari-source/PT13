@@ -54,24 +54,25 @@ function cashForecast(){
   return allMonths().map(month=>({month,value:month<=closed&&!rowsAt(month).length?null:portfolioRowsForSelectedMonth(month).filter(r=>cash.has(key(r.instrument_id))).reduce((s,r)=>s+n(r.amount),0)}));
 }
 /* Investing that Month value still counts as cash, for each month. The forecast total does not fall when money is invested,
-   so an amount that no holding takes up is put back into cash: a plan for a group of investments, gold instalments.
+   so an amount that no holding takes up is put back into cash: a plan for a group of investments. Gold instalments do leave the total, so they are not part of it.
    It counts from the last closed month. */
 function investingInCash(months){
   const start=latestClosed(),series=forecastSeries().current.map(x=>x.month),holdings=Object.values(maps().instruments).filter(i=>bool(i.active)&&bool(i.include_in_total_portfolio));
   const typeOf=i=>key(i.valuation_method)==='manual_gold_gross_with_financing'?'gross_buyback_value':'market_value';
-  const flows=Object.fromEntries(series.map(month=>{const f=monthlyForecast(month);return[month,{amount:isPastMonth(month)?f.actualInvest:f.invest,into:holdings.map(i=>plannedContributionFor(month,i.instrument_id))}]}));
+  const flows=Object.fromEntries(series.map(month=>{const f=monthlyForecast(month);return[month,{amount:isPastMonth(month)?f.actualInvest-committedInvestmentActual(month):f.invest-expectedInstalments(month),into:holdings.map(i=>plannedContributionFor(month,i.instrument_id))}]}));
   return months.map(month=>{
     if(month<=start||isPastMonth(month))return 0;
     const takes=holdings.map(i=>key(i.valuation_method)==='transaction_balance'||!!activeValuation(i.instrument_id,month,typeOf(i))||key(i.valuation_method)==='manual_market_value_confirmable'&&!!activeValuationOnOrBefore(i.instrument_id,month,'market_value'));
     return series.filter(m=>m<=month).reduce((sum,m)=>sum+Math.max(0,flows[m].amount-flows[m].into.reduce((s,v,i)=>s+(takes[i]?v:key(holdings[i].valuation_method)==='manual_market_value'?recordedInto(m,holdings[i].instrument_id):0),0)),0);
   });
 }
-/* What changes in a month: the month before, plus income, minus spending, plus valuation return, is the month's forecast.
+/* What changes in a month: the month before, plus income, minus spending and gold instalments, plus valuation return, is the month's forecast.
+   The first month of the forecast also pays what was owed on the cards.
    That holds only for a month in the plan that is not closed or over, when the month before is closed or in the plan. */
 function forecastChange(month){
   const series=forecastSeries(),list=series.current,at=list.findIndex(x=>x.month===month),before=addMonths(month,-1);
   if(!closedMonths().length||at<0||isPastMonth(month)||!(before===series.start||list[at-1]?.month===before))return null;
-  const f=monthlyForecast(month);return{income:f.income,expense:f.expense,invest:f.invest,valuationReturn:f.valuationReturn};
+  const f=monthlyForecast(month);return{income:f.income,expense:f.expense,invest:f.invest,instalments:expectedInstalments(month),cardDebt:at===0?forecastCardDebt():0,valuationReturn:f.valuationReturn};
 }
 function forecastData(){
   const series=portfolioChartSeries(),cash=Object.fromEntries(cashForecast().map(x=>[x.month,x.value]));
@@ -87,8 +88,8 @@ function chosenMonth(data){
 function forecastSideHtml(data,kind){
   const month=chosenMonth(data),now=currentAnalysisMonth(),values=forecastValues(data,kind),value=values[data.months.indexOf(month)],base=values[data.months.indexOf(now)],change=forecastChange(month),planned=data.planned[data.months.indexOf(month)];
   const known=value!==null&&value!==undefined,line=(label,amount)=>`<div><dt>${label}</dt><dd>${amount}</dd></div>`;
-  const list=!change?'':`<p class="desk-sub desk-during">During ${esc(monthLabel(month))}</p><dl class="desk-list">${line('Income',signed(change.income))}${line('Spending',signed(-change.expense))}${kind==='cash'?line('To invest',signed(-change.invest)):line('Valuation return',signed(change.valuationReturn))}</dl>`;
-  return `<p class="metric-label">${kind==='cash'?'Cash':'Total'} at the end of ${esc(monthLabel(month))}</p><strong class="desk-value">${known?compact(value):'No value'}</strong><p class="desk-sub">${esc(monthValueBasisLabel(month))}</p>${known&&month!==now&&base!==null&&base!==undefined?`<p class="desk-sub">${signed(value-base)} from the end of ${esc(monthLabel(now))}</p>`:''}${kind==='cash'&&known&&planned>0?`<p class="desk-sub">Includes ${compact(planned)} you plan to invest by then</p>`:''}${list}`;
+  const list=!change?'':`<p class="desk-sub desk-during">During ${esc(monthLabel(month))}</p><dl class="desk-list">${line('Income',signed(change.income))}${line('Spending',signed(-change.expense))}${kind==='cash'?line('To invest',signed(-change.invest)):`${change.instalments?line('Gold instalments',signed(-change.instalments)):''}${line('Valuation return',signed(change.valuationReturn))}`}${change.cardDebt?line('Owed on cards',signed(-change.cardDebt)):''}</dl>`;
+  return `<p class="metric-label">${kind==='cash'?'Cash':'Total'} at the end of ${esc(monthLabel(month))}</p><strong class="desk-value">${known?compact(value):'No value'}</strong><p class="desk-sub">${esc(monthValueBasisLabel(month))}</p>${known&&month!==now&&base!==null&&base!==undefined?`<p class="desk-sub">${signed(value-base)} from the end of ${esc(monthLabel(now))}</p>`:''}${kind==='cash'&&known&&planned>0?`<p class="desk-sub">Includes ${compact(planned)} you plan to invest by then</p>`:''}${kind!=='cash'&&known&&S.page!=='portfolio'?marketNote(month,value):''}${list}`;
 }
 const forecastLabel=(data,kind)=>{const month=chosenMonth(data),value=forecastValues(data,kind)[data.months.indexOf(month)];return `${monthLabel(month)}, ${value===null||value===undefined?'no value':compact(value)}`};
 function forecastChartHtml(data,kind){

@@ -16,12 +16,12 @@ test('month before + income − spending + valuation return = the month\'s forec
   for(const scenario of ['base','guaranteed_only'])for(const today of ['2027-05-01','2027-05-15','2027-05-31']){
     const w=app(t=>plan(t,year),today);w(`(S.planScenario='${scenario}',0)`)
     const list=w('forecastSeries()'),byMonth=Object.fromEntries(list.current.map(x=>[x.month,x.value]));let checked=0,before=null
-    for(const {month,value} of list.current){const c=w(`forecastChange('${month}')`);if(c&&before!==null){near(before+c.income-c.expense+c.valuationReturn,value,month);checked++}before=value}
+    for(const {month,value} of list.current){const c=w(`forecastChange('${month}')`);if(c&&before!==null){near(before+c.income-c.expense-c.instalments-c.cardDebt+c.valuationReturn,value,month);checked++}before=value}
     assert.ok(checked>=8,`${checked} months checked`);assert.ok('2028-01' in byMonth)
   }
 })
 test('the first month of the forecast starts from the closed month',()=>{
-  const w=app(t=>plan(t,year)),c=w("forecastChange('2027-05')"),start=w("rowsTotal(portfolioRowsForSelectedMonth('2027-04'))"),end=w("forecastSeries().current.find(x=>x.month==='2027-05').value");near(start+c.income-c.expense+c.valuationReturn,end)
+  const w=app(t=>plan(t,year)),c=w("forecastChange('2027-05')"),start=w("rowsTotal(portfolioRowsForSelectedMonth('2027-04'))"),end=w("forecastSeries().current.find(x=>x.month==='2027-05').value");near(start+c.income-c.expense-c.instalments-c.cardDebt+c.valuationReturn,end);assert.equal(c.cardDebt,4.33*M)
 })
 test('no list of changes for a closed or past month, after a gap in the plan, or without a closed month',()=>{
   const w=app(t=>plan(t,['2027-04','2027-05','2027-08','2027-09']));assert.equal(w("forecastChange('2027-04')"),null);assert.ok(w("forecastChange('2027-05')"));assert.equal(w("forecastChange('2027-08')"),null);assert.ok(w("forecastChange('2027-09')"))
@@ -38,7 +38,7 @@ test('cash forecast: income comes in; spending and investing go out',()=>{
 test('investing without an investment of its own stays in the cash forecast, and the amount is shown',()=>{
   const w=app(t=>{plan(t,year);for(const r of t.Monthly_Plan)if(r[1]==='investments')r[2]='tier_1'}),data=w('forecastData()'),at=m=>data.months.indexOf(m)
   const paid=w("recordedInto('2027-05','luna')");assert.equal(paid,1*M)
-  let sum=0;for(const m of year.slice(1)){const c=w(`forecastChange('${m}')`);sum+=c.invest;near(data.planned[at(m)],sum-paid,m);{const before=addOne(w,m);near(data.cash[at(before)]-data.planned[at(before)]+c.income-c.expense-c.invest,data.cash[at(m)]-data.planned[at(m)],m)}}
+  let sum=0;for(const m of year.slice(1)){const c=w(`forecastChange('${m}')`);sum+=c.invest;near(data.planned[at(m)],sum-paid,m);{const before=addOne(w,m);near(data.cash[at(before)]-data.planned[at(before)]+c.income-c.expense-c.invest-c.cardDebt,data.cash[at(m)]-data.planned[at(m)],m)}}
   assert.equal(data.planned[at('2027-04')],0);assert.ok(sum>=9*M)
 })
 test('cash after investing is the same before and after the payment, whatever takes it up',()=>{

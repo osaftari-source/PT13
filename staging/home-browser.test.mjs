@@ -1,4 +1,4 @@
-// Run from the PT13 root: NODE_PATH=$(npm root -g) node staging/home-browser.test.mjs [folder with v13.11.0, for the update test]
+// Run from the PT13 root: NODE_PATH=$(npm root -g) node staging/home-browser.test.mjs [folder with v13.11.1, for the update test]
 // Home, the menu, the detail pages and the card stacks in Chromium, against apps-script.gs on a simulated Google Sheet. Invented amounts.
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
@@ -34,13 +34,21 @@ await test('What I own opens Investments, the forecast under it opens Portfolio,
 })
 await test('What I own and the forecast: visible focus, light and dark, and each announced with its own text',async()=>{
   for(const scheme of ['light','dark']){const d=await w.open(390,{scheme});for(const s of ['.home-own','.home-forecast']){const share=await focusShare(d,s);assert.ok(share>.6,`${s} ${scheme} ${share.toFixed(2)}`)}
-    const names=await d.evaluate(()=>[q('.home-own'),q('.home-forecast')].map(b=>[b.getAttribute('aria-label'),b.textContent]));assert.deepEqual(names.map(x=>x[0]),[null,null]);assert.match(names[0][1],/^What I ownRp .* this yearRp .* in investments$/);assert.match(names[1][1],/^End of May 2027, forecast Rp [\d.]+M$/);await d.context().close()}
+    const names=await d.evaluate(()=>[q('.home-own'),q('.home-forecast')].map(b=>[b.getAttribute('aria-label'),b.textContent]));assert.deepEqual(names.map(x=>x[0]),[null,null]);assert.match(names[0][1],/^What I ownRp .* this yearRp .* in investments$/);assert.match(names[1][1],/^End of May 2027, forecast Rp [\d.]+M After paying your cards$/);await d.context().close()}
 })
 await test('a long total and a loss fit beside the arrow at 360 px',async()=>{
   const d=await w.open(360,{change:"for(const r of S.data.portfolioSnapshots)r.amount=n(r.amount)*(r.reporting_month==='2026-12'?99999:9999)"});const r=await d.evaluate(()=>{const a=q('.home-own .ui-svg').getBoundingClientRect(),range=document.createRange();range.selectNodeContents(q('.home-own .hero-value'));return{text:q('.home-own').innerText,clear:range.getBoundingClientRect().right<=a.left,over:document.documentElement.scrollWidth-innerWidth}});assert.match(r.text,/Down Rp/);assert.deepEqual([r.clear,r.over],[true,0],JSON.stringify(r));await d.context().close()
 })
-if(old)await test('Home shows the same amounts as the version before, also with hidden values',async()=>{
-  for(const [width,list] of [[390,['.home-hero .hero-value','.home-growth','.home-forecast']],[1280,['.desk-own','#deskSide']]]){const pages=await Promise.all(['.',old].map(async root=>{const f=await world({root}),d=await f.open(width),out=[];for(const masked of [false,true])out.push(await d.evaluate(([masked,list])=>{S.masked=masked;renderApp();return list.map(s=>q(s).innerText)},[masked,list]));await f.close();return out}));assert.deepEqual(pages[0],pages[1]);assert.match(pages[0][0][0],/Rp \d/)}
+if(old)await test('What I own and Growth on Home are the same as in the version before, also with hidden values',async()=>{
+  for(const [width,list] of [[390,['.home-hero .hero-value','.home-growth']],[1280,['.desk-own']]]){const pages=await Promise.all(['.',old].map(async root=>{const f=await world({root}),d=await f.open(width),out=[];for(const masked of [false,true])out.push(await d.evaluate(([masked,list])=>{S.masked=masked;renderApp();return list.map(s=>q(s).innerText)},[masked,list]));await f.close();return out}));assert.deepEqual(pages[0],pages[1]);assert.match(pages[0][0][0],/Rp \d/)}
+})
+await test('Home and Portfolio: bonds at market price, and a forecast after paying the cards',async()=>{
+  for(const width of [390,1280]){
+    const d=await w.open(width,{change:"S.data.assetValuations=[...(S.data.assetValuations||[]),{valuation_id:'mk',reporting_month:'2027-05',instrument_id:'luna',value_type:'reconciliation_value',amount:55e6,status:'confirmed'}]"}),c=await d.evaluate(()=>{S.deskMonth=S.month;renderApp();const own=dashboardInstitutionSummaryData(S.month);return{gap:own.unrealised,end:compact(rowsTotal(portfolioRowsForSelectedMonth(S.month))+own.unrealised),cards:compact(forecastCardDebt()),home:$('page').innerText}})
+    assert.ok(c.gap>0);assert.ok(c.home.includes(width===390?`forecast ${c.end}`:`${c.end} with bonds at today's market price`),c.end)
+    await d.evaluate(()=>navigateToPage('portfolio'));const text=await d.innerText('#page');assert.ok(text.includes(`after paying ${c.cards} owed on your cards at the end of Apr 2027`));assert.match(text,/both totals are Rp [\d.]+M higher/);assert.equal(await d.evaluate(()=>document.documentElement.scrollWidth-innerWidth),0)
+    await d.evaluate(()=>{S.masked=true;renderApp()});assert.doesNotMatch(await d.innerText('#page'),/both totals|after paying/);await d.context().close()
+  }
 })
 await test('Transactions: search and filters are no larger than the list, light and dark; entry forms, Settings and the lock screen keep 16 px',async()=>{
   for(const [width,scheme] of [[360,'light'],[412,'dark'],[800,'light'],[1280,'dark']]){const d=await w.open(width,{scheme});await d.evaluate(()=>navigateToPage('transactions'));
@@ -143,9 +151,9 @@ await test('reduced transparency and reduced motion; no color-mix and no blur',a
   await e.context().close()
 })
 await test('one version everywhere, and every file it needs is kept for offline',async()=>{
-  const html=readFileSync('index.html','utf8'),worker=readFileSync('service-worker.js','utf8');assert.match(worker,/CACHE = 'portos-os-v13-11-1'/);for(const file of ['styles.css','look.css','desk.css','cards.js','home.js','desk.js','app.js','chart.umd.js']){assert.ok(html.includes(`${file}?v=13.11.1`),file);assert.ok(worker.includes(`./${file}?v=13.11.1`),file)}
+  const html=readFileSync('index.html','utf8'),worker=readFileSync('service-worker.js','utf8');assert.match(worker,/CACHE = 'portos-os-v13-11-2'/);for(const file of ['styles.css','look.css','desk.css','cards.js','home.js','desk.js','app.js','chart.umd.js']){assert.ok(html.includes(`${file}?v=13.11.2`),file);assert.ok(worker.includes(`./${file}?v=13.11.2`),file)}
   assert.doesNotMatch(html+worker,/https?:\/\//);assert.equal(createHash('sha256').update(readFileSync('chart.umd.js')).digest('hex'),'74401d738dd3e03ee5dfb3b6841210fe2c4ead8a960c4011ca4ba0b78a9fd8f3')
-  assert.equal([...(html+worker).matchAll(/\?v=([\d.]+)/g)].filter(m=>m[1]!=='13.11.1').length,0);assert.match(await p.evaluate(()=>APP_VERSION),/13\.11\.1/)
+  assert.equal([...(html+worker).matchAll(/\?v=([\d.]+)/g)].filter(m=>m[1]!=='13.11.2').length,0);assert.match(await p.evaluate(()=>APP_VERSION),/13\.11\.2/)
 })
 assert.deepEqual(w.problems,[]);await w.close()
 
@@ -162,11 +170,11 @@ await test('an older script without the card menu: no card entries anywhere',asy
 await test('offline after one visit'+(old?', and the update from the version before':''),async()=>{
   const e=await world(),c=await e.browser.newContext({viewport:{width:390,height:850}});if(old)e.serve(old)
   const d=await c.newPage();await d.goto(e.origin+'/index.html');await d.waitForTimeout(2000);await d.waitForFunction(()=>document.readyState==='complete'&&!!navigator.serviceWorker.controller) // The first visit reloads itself once, as before.
-  if(old){assert.match(await d.evaluate(()=>APP_VERSION),/13\.11\.0/);e.serve('.')
+  if(old){assert.match(await d.evaluate(()=>APP_VERSION),/13\.11\.1/);e.serve('.')
     // The same steps as in Settings: Check for updates, then Update now. The page then reloads itself.
     await d.evaluate(()=>{checkForAppUpdate()});await d.waitForFunction(()=>S.updateAvailable&&!!portosWaitingWorker);await d.evaluate(()=>applyPortosUpdate()).catch(()=>{})
-    await d.waitForFunction(()=>typeof APP_VERSION==='string'&&APP_VERSION.includes('13.11.1'),null,{timeout:10000});await d.waitForTimeout(500)
+    await d.waitForFunction(()=>typeof APP_VERSION==='string'&&APP_VERSION.includes('13.11.2'),null,{timeout:10000});await d.waitForTimeout(500)
   }
-  assert.deepEqual(await d.evaluate(()=>caches.keys()),['portos-os-v13-11-1']);await c.setOffline(true);await d.reload();assert.match(await d.evaluate(()=>APP_VERSION),/13\.11\.1/);assert.equal(await d.evaluate(()=>window.Chart&&Chart.version),'4.4.1');assert.equal(await d.evaluate(async()=>typeof renderHome+(await fetch('icons/bank-bni.svg')).status),'function200');await e.close()
+  assert.deepEqual(await d.evaluate(()=>caches.keys()),['portos-os-v13-11-2']);await c.setOffline(true);await d.reload();assert.match(await d.evaluate(()=>APP_VERSION),/13\.11\.2/);assert.equal(await d.evaluate(()=>window.Chart&&Chart.version),'4.4.1');assert.equal(await d.evaluate(async()=>typeof renderHome+(await fetch('icons/bank-bni.svg')).status),'function200');await e.close()
 })
 console.log(`${count} browser tests passed`)

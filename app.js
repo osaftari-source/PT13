@@ -1,6 +1,6 @@
 'use strict';
-/* PortOS OS v13.11.1 — Monthly Financial Command Centre. */
-const APP_VERSION='OS v13.11.1';
+/* PortOS OS v13.11.2 — Monthly Financial Command Centre. */
+const APP_VERSION='OS v13.11.2';
 const K={endpoint:'pt13_endpoint',token:'pt13_token',cache:'pt13_cache',pin:'pt13_pin_hash',salt:'pt13_pin_salt',mask:'pt13_values_masked',unlocked:'pt13_unlocked_until',away:'pt13_away_at',theme:'pt13_theme',menu:'pt13_menu_closed'};
 const SESSION_MS=5*60*1000, AWAY_MS=60*1000;
 function uiIcon(name){
@@ -220,7 +220,7 @@ function isPortfolioInvestmentEnvelope(categoryId){return PORTFOLIO_INVESTMENT_E
 function instrumentPlanContribution(month,instrumentId){const keys=planKeysForInstrument(instrumentId);return planRows(month,'investments').filter(p=>!isPortfolioInvestmentEnvelope(p.category_id)&&key(p.category_id)!=='gold_instalment'&&keys.includes(key(p.category_id))).reduce((s,p)=>s+n(p.planned_amount),0)}
 function planOnlyContributionFor(month,instrumentId){return instrumentPlanContribution(month,instrumentId)}
 function baselineAnchorMonth(){const configured=String(settings().forecast_anchor_month||'').trim();if(configured&&rowsAt(configured).length)return configured;const confirmed=closedMonths().filter(m=>rawRowsAt(m).some(r=>key(r.status)==='confirmed_closed'||key(r.status)==='historical_migrated'||String(r.value_basis||'').includes('confirmed')));return confirmed.at(-1)||latestClosed();}
-function baselineForecastValue(month){const anchor=baselineAnchorMonth();if(month<=anchor)return snapshotTotal(month);let total=snapshotTotal(anchor);periodsAfterTo(anchor,month).forEach(m=>{total+=planCashIncome(m)-plannedExpenseBaseline(m)+plannedValuationReturnFor(m)});return total;}
+function baselineForecastValue(month){const anchor=baselineAnchorMonth();if(month<=anchor)return snapshotTotal(month);let total=snapshotTotal(anchor);periodsAfterTo(anchor,month).forEach(m=>{total+=planCashIncome(m)-plannedExpenseBaseline(m)-Object.values(plannedInstalments(m)).reduce((s,v)=>s+v,0)+plannedValuationReturnFor(m)});return total;}
 function transactions(month=S.month){return [...(S.data?.transactions||[]).filter(t=>t.reporting_month===month),...cashShortfallRows(month)]}
 // The household budget has two groups, Home and Spouse, with the same few items in each. Entries dated before the start keep the earlier categories.
 const HOUSEHOLD_START='2027-01';
@@ -413,7 +413,30 @@ function totalForMonth(month){return estimateHoldingRows(month).reduce((s,r)=>s+
 function planIncomeUpdated(month){const planned=planRows(month,'income').filter(p=>!isValuationIncomeCategory(p.category_id)),tx=transactions(month).filter(t=>key(t.transaction_type)==='income'&&!isValuationIncomeCategory(t.category_id));let total=0;planned.forEach(p=>{const actual=tx.filter(t=>key(t.category_id)===key(p.category_id)).reduce((s,t)=>s+n(t.amount),0);total+=actual>0?actual:n(p.planned_amount)});tx.filter(t=>!planned.some(p=>key(p.category_id)===key(t.category_id))).forEach(t=>total+=n(t.amount));return total}
 function plannedSinkingDraws(month){return planRows(month,'sinking').filter(p=>key(p.plan_classification)==='draw'&&n(p.planned_amount)<0).reduce((s,p)=>s+Math.abs(n(p.planned_amount)),0)}
 function plannedExpenseBaseline(month){return planSum(month,'expenses')+plannedSinkingDraws(month)}
-function planExpenseUpdated(month){const actual=transactions(month).reduce((s,t)=>s+consumptionExpense(t),0);return Math.max(plannedExpenseBaseline(month),actual)}
+// Spending expected by the end of the month, for each category: its plan, or what was spent when that is more. So an unplanned cost counts right away.
+function expectedExpenses(month){
+  const plan={},spent={},add=(to,id,amount)=>{id=key(id);to[id]=(to[id]||0)+amount};
+  planRows(month,'expenses').forEach(p=>add(plan,p.category_id,n(p.planned_amount)));
+  planRows(month,'sinking').filter(p=>key(p.plan_classification)==='draw'&&n(p.planned_amount)<0).forEach(p=>add(plan,p.category_id,Math.abs(n(p.planned_amount))));
+  transactions(month).forEach(t=>{const amount=consumptionExpense(t);if(amount)add(spent,t.category_id,amount)});
+  return Object.fromEntries([...new Set([...Object.keys(plan),...Object.keys(spent)])].map(id=>[id,id in plan?Math.max(plan[id],spent[id]||0):spent[id]]));
+}
+function planExpenseUpdated(month){return Object.values(expectedExpenses(month)).reduce((s,v)=>s+v,0)}
+// Instalments on something already counted at its full value (gold). They leave cash, and nothing you own goes up, so the total falls.
+function plannedInstalments(month){const out={};planRows(month,'investments').filter(p=>key(maps().categories[key(p.category_id)]?.cost_centre)==='committed_investment').forEach(p=>{const id=key(p.category_id);out[id]=(out[id]||0)+n(p.planned_amount)});return out}
+function expectedInstalments(month){
+  const plan=plannedInstalments(month),paid={};transactions(month).filter(isCommittedInvestmentExpense).forEach(t=>{const id=key(t.category_id);paid[id]=(paid[id]||0)+personalExpense(t)});
+  return[...new Set([...Object.keys(plan),...Object.keys(paid)])].reduce((s,id)=>s+Math.max(plan[id]||0,paid[id]||0),0);
+}
+/* What was owed on the cards at the end of the last closed month. That money is still in cash, so the forecast takes it out once, in its first month.
+   It is what is owed now, without the purchases and payments made since; those purchases are spending of their own month.
+   Card payments that are still in the plan as spending pay a part of it, so that part is not taken out twice. */
+function cardDebtToPay(start,months){
+  if(!start)return 0;const since=rows=>rows.filter(t=>t.reporting_month>start);
+  const owed=startedCards().reduce((s,id)=>{const c=cardState(id);return s+c.owed+c.newCharges+cardSum(since(cardPayments(id)),t=>n(t.amount))-cardSum(since(cardCharges(id)),cardAmount)},0);
+  return owed>0?Math.max(0,owed-months.reduce((s,m)=>s+(expectedExpenses(m).credit_card||0),0)):owed;
+}
+function forecastCardDebt(){const f=forecastSeries();return cardDebtToPay(f.start,f.current.map(x=>x.month))}
 function investmentForecast(month){const planned=planRows(month,'investments').reduce((s,p)=>s+n(p.planned_amount),0),actual=actualInvestmentTotal(month);return Math.max(planned,actual)}
 function monthlyForecast(month){const income=planIncomeUpdated(month),expense=planExpenseUpdated(month),invest=investmentForecast(month),valuationReturn=plannedValuationReturnFor(month);const actualIncome=actualCashIncome(month),actualExpense=transactions(month).reduce((s,t)=>s+consumptionExpense(t),0),actualInvest=actualInvestmentTotal(month);return{income,expense,invest,valuationReturn,net:income-expense-invest,actualIncome,actualExpense,actualInvest,actualNet:actualIncome-actualExpense-actualInvest}}
 function planAmount(month,section,categoryId,classification=''){return planRows(month,section).filter(p=>key(p.category_id)===key(categoryId)&&(!classification||key(p.plan_classification)===key(classification))).reduce((s,p)=>s+n(p.planned_amount),0)}
@@ -447,7 +470,7 @@ function budgetPct(value,base,basis){
 // Joins only the parts that have something to say, so an absent plan leaves no stray separator.
 function subParts(...parts){return parts.filter(Boolean).join(' · ')}
 function budgetKpiHtml(data){const showPlan=data.comparison,over=data.cashOutflow>data.thp;const surplusPct=budgetPct(data.postInvestmentSurplusActual,data.thp,'THP');return `<div class="grid grid-4 mobile-kpi-grid">${metric('Consumption',compact(data.consumption),showPlan?subParts(`Plan ${compact(data.consumptionPlan)}`,budgetPct(data.consumption,data.consumptionPlan,''),planDeltaText(data.consumption,data.consumptionPlan)):'Actual consumption only','neg')}${metric('Total Cash Outflow',compact(data.cashOutflow),subParts(`THP ${compact(data.thp)}`,budgetPct(data.cashOutflow,data.thp,''),over?'<strong class="neg">OVER</strong>':'<strong class="pos">OK</strong>'),over?'neg':'')}${metric('Post-Investment Surplus',compact(data.postInvestmentSurplusActual),subParts('Actual basis',surplusPct,showPlan?`Plan ${compact(data.postInvestmentSurplusPlan)}`:''),data.postInvestmentSurplusActual>=0?'pos':'neg')}</div>`}
-function forecastSeries(){const months=(S.data?.monthlyPlan||[]).map(r=>r.reporting_month).filter(Boolean);const start=latestClosed(),fMonths=[...new Set(months.filter(m=>m>start))].sort();let base=snapshotTotal(start),updated=base;const baseline=[],current=[];fMonths.forEach(m=>{const regularIncome=planCashIncome(m),regularExpense=plannedExpenseBaseline(m),valuationReturn=plannedValuationReturnFor(m);base+=regularIncome-regularExpense+valuationReturn;const f=monthlyForecast(m);updated+=f.income-f.expense+f.valuationReturn;baseline.push({month:m,value:base});current.push({month:m,value:updated});});return{start,baseline,current}}
+function forecastSeries(){const months=(S.data?.monthlyPlan||[]).map(r=>r.reporting_month).filter(Boolean);const start=latestClosed(),fMonths=[...new Set(months.filter(m=>m>start))].sort();let base=snapshotTotal(start),updated=base-cardDebtToPay(start,fMonths);const baseline=[],current=[];fMonths.forEach(m=>{const regularIncome=planCashIncome(m),regularExpense=plannedExpenseBaseline(m),valuationReturn=plannedValuationReturnFor(m);base+=regularIncome-regularExpense-Object.values(plannedInstalments(m)).reduce((s,v)=>s+v,0)+valuationReturn;const f=monthlyForecast(m);updated+=f.income-f.expense-expectedInstalments(m)+f.valuationReturn;baseline.push({month:m,value:base});current.push({month:m,value:updated});});return{start,baseline,current}}
 function groupLabelFor(id){if(id==='__receivables__')return 'Receivables';const m=maps(),a=m.accounts[key(id)],i=m.instruments[key(id)];const raw=key(i?.asset_group||a?.account_type||'other');if(raw==='gold'||raw==='market')return 'Market / Valuation Assets';if(raw==='cash')return 'Liquid Cash';return String(i?.asset_group||a?.account_type||'Other').replace(/_/g,' ').replace(/\b\w/g,c=>c.toUpperCase())}
 function forecastValue(month,series='current'){const f=forecastSeries();if(month<=f.start)return snapshotTotal(month);const row=f[series].find(x=>x.month===month);return row?row.value:totalForMonth(month)}
 function projectedHoldingRows(month){const rows=estimateHoldingRows(month).map(r=>({...r}));if(month<=latestClosed())return rows;const delta=forecastValue(month,'current')-rows.reduce((s,r)=>s+n(r.amount),0);if(Math.abs(delta)>0.5){const cash=rows.find(r=>{const a=maps().accounts[key(r.instrument_id)];return a&&bool(a.include_in_liquid_cash)&&bool(a.include_in_quick_sum)})||rows.find(r=>{const a=maps().accounts[key(r.instrument_id)];return a&&bool(a.include_in_liquid_cash)});if(cash){cash.amount=n(cash.amount)+delta;cash.value_basis='updated_forecast_cash_adjustment'}else rows.push({instrument_id:'__forecast_adjustment__',amount:delta,value_basis:'updated_forecast_cash_adjustment'});}return rows}
@@ -599,7 +622,7 @@ function renderPortfolio(){
   const showPlan=budgetComparisonAvailable(S.month),planRowsList=showPlan?baselineHoldingRows(S.month):[];
   const currentRows=portfolioRowsForSelectedMonth(S.month),prev=S.month>latestClosed()?beforePlannedMonth(S.month):beforeMonth(S.month),selectedTotal=rowsTotal(currentRows),baselineTotal=showPlan?rowsTotal(planRowsList):0,variance=showPlan?selectedTotal-baselineTotal:0,variancePct=baselineTotal?variance/baselineTotal*100:0,prevRows=prev?portfolioRowsForSelectedMonth(prev):[],prevTotal=prev?rowsTotal(prevRows):0,mom=selectedTotal-prevTotal,momPct=prevTotal?mom/prevTotal*100:0,selectedBasis=monthValueBasisLabel(S.month),prevBasis=monthValueBasisLabel(prev),forecast=wideScreen.matches?null:forecastData(),kind=deskKind(),liquidTotal=Object.values(monthlyLiquidBalances(S.month)).reduce((sum,x)=>sum+n(x.amount),0),regularExpense=planSum(S.month,'expenses'),emergencyMultiple=regularExpense?liquidTotal/regularExpense:0;
   const planMetric=showPlan?metric('Variance vs plan',compact(variance),`<strong class="${variance>=0?'pos':'neg'}">${pct(variancePct)}</strong> · vs ${planBasisLabel(S.month)}`,variance>=0?'pos':'neg'):'';
-  $('page').innerHTML=`<div class="page-header page-context"><div><p>Your forecast, what you can invest and what you own</p></div></div>${planScenarioControlHtml()}<div class="basis-card card"><div><div class="basis-title">${esc(monthLabel(S.month))} · ${esc(selectedBasis.replace(monthLabel(S.month),'').replace(/^\s+/,'')||selectedBasis)}</div><div class="basis-text">${esc(portfolioBasisDescription(S.month))}</div></div></div><div class="grid ${showPlan?'grid-4':'grid-3'} mobile-kpi-grid">${metric('Month value',compact(selectedTotal),selectedBasis)}${planMetric}${metric('Change vs previous month',compact(mom),`<strong class="${mom>=0?'pos':'neg'}">${pct(momPct)}</strong> · vs ${prevBasis}`,mom>=0?'pos':'neg')}${metric('Emergency fund',regularExpense?mult(emergencyMultiple):'—','Liquid cash ÷ monthly planned expenses',emergencyMultiple>=6?'pos':'')}</div>${wideScreen.matches?'':`<div class="section-title">Forecast</div><div class="card portfolio-forecast"><div class="desk-chart-head">${forecastSwitch()}</div>${kind==='cash'?`<div id="deskSide" class="desk-side-row" aria-live="polite">${forecastSideHtml(forecast,kind)}</div>`:''}${forecastChartHtml(forecast,kind)}${kind==='cash'?reserveNote(forecast):''}</div>`}<div class="portfolio-deploy"><div class="section-title">You can invest now <span>BNI Saving only</span></div>${availableToDeployHtml(currentAnalysisMonth())}</div><div class="portfolio-own"><div class="section-title">What you own</div>${holdingsHtml(S.month)}${plannedInCashNote(S.month)}${monthValuesHtml(S.month)}</div>`;
+  $('page').innerHTML=`<div class="page-header page-context"><div><p>Your forecast, what you can invest and what you own</p></div></div>${planScenarioControlHtml()}<div class="basis-card card"><div><div class="basis-title">${esc(monthLabel(S.month))} · ${esc(selectedBasis.replace(monthLabel(S.month),'').replace(/^\s+/,'')||selectedBasis)}</div><div class="basis-text">${esc(portfolioBasisDescription(S.month))}</div></div></div><div class="grid ${showPlan?'grid-4':'grid-3'} mobile-kpi-grid">${metric('Month value',compact(selectedTotal),selectedBasis)}${planMetric}${metric('Change vs previous month',compact(mom),`<strong class="${mom>=0?'pos':'neg'}">${pct(momPct)}</strong> · vs ${prevBasis}`,mom>=0?'pos':'neg')}${metric('Emergency fund',regularExpense?mult(emergencyMultiple):'—','Liquid cash ÷ monthly planned expenses',emergencyMultiple>=6?'pos':'')}</div>${wideScreen.matches?'':`<div class="section-title">Forecast</div><div class="card portfolio-forecast"><div class="desk-chart-head">${forecastSwitch()}</div>${kind==='cash'?`<div id="deskSide" class="desk-side-row" aria-live="polite">${forecastSideHtml(forecast,kind)}</div>`:''}${forecastChartHtml(forecast,kind)}${kind==='cash'?reserveNote(forecast):''}</div>`}<div class="portfolio-deploy"><div class="section-title">You can invest now <span>BNI Saving only</span></div>${availableToDeployHtml(currentAnalysisMonth())}</div><div class="portfolio-own"><div class="section-title">What you own</div>${holdingsHtml(S.month)}${plannedInCashNote(S.month)}${forecastNotes(S.month)}${monthValuesHtml(S.month)}</div>`;
   bindMonthNav();bindPlanScenarioControl();bindMonthValues();if(forecast)bindForecast(forecast,kind)
 }
 function beforePlannedMonth(month){const arr=allMonths().filter(m=>m<month);return arr.at(-1)||latestClosed()}
@@ -766,9 +789,21 @@ document.addEventListener('click',touchSession);document.addEventListener('keydo
 if(window.matchMedia)window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(S.theme==='system'){applyTheme();if(S.data&&isUnlocked())renderApp()}});
 window.addEventListener('load',()=>{applyTheme();registerPortosServiceWorker();const cached=getCache();if(cached&&localStorage.getItem(K.pin)){S.data=cached;S.month=currentAnalysisMonth();if(isUnlocked()){renderApp();backgroundSync(true)}else renderLock()}else renderPublic()});
 // Irregular costs in the plan for this month and the next three. What is already paid is no longer held back.
+// A cost with a fixed amount (behaviour "fixed", such as a car service) that was not paid in its month stays held back for three more months. What is left of an allowance ends with its month.
 const COSTS_AHEAD=3;
 function plannedCostsAhead(month){
-  const out=[];
-  for(let i=0;i<=COSTS_AHEAD;i++){const m=addMonths(month,i),planned={};planRows(m,'sinking').filter(p=>key(p.plan_classification)==='draw'&&n(p.planned_amount)<0).forEach(p=>{const id=key(p.category_id);planned[id]=(planned[id]||0)+Math.abs(n(p.planned_amount))});Object.keys(planned).forEach(id=>{const paid=transactions(m).filter(t=>key(t.category_id)===id).reduce((s,t)=>s+personalExpense(t),0),amount=Math.max(0,planned[id]-Math.max(0,paid));if(amount)out.push({month:m,label:displayCat(id),amount})})}
-  return out;
+  const out=[],late={};
+  for(let i=-COSTS_AHEAD;i<=COSTS_AHEAD;i++){
+    const m=addMonths(month,i),planned={};
+    planRows(m,'sinking').filter(p=>key(p.plan_classification)==='draw'&&n(p.planned_amount)<0).forEach(p=>{const id=key(p.category_id);planned[id]=(planned[id]||0)+Math.abs(n(p.planned_amount))});
+    new Set([...Object.keys(planned),...Object.keys(late)]).forEach(id=>{
+      let paid=Math.max(0,transactions(m).filter(t=>key(t.category_id)===id).reduce((s,t)=>s+personalExpense(t),0));
+      // A payment settles the oldest cost first. An earlier month's cost that was paid for less than planned is done.
+      late[id]=(late[id]||[]).filter(c=>{if(paid<=0)return true;paid-=Math.min(paid,c.amount);return false});
+      const amount=Math.max(0,(planned[id]||0)-paid),cost={month:m,label:displayCat(id),amount};
+      if(i>=0){if(amount)out.push(cost)}
+      else if(amount&&paid<=0&&key(maps().categories[id]?.behaviour)==='fixed')late[id].push(cost);
+    });
+  }
+  return[...Object.values(late).flat(),...out].sort((a,b)=>a.month.localeCompare(b.month));
 }
