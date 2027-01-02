@@ -419,7 +419,9 @@ function expectedExpenses(month){
   planRows(month,'expenses').forEach(p=>add(plan,p.category_id,n(p.planned_amount)));
   planRows(month,'sinking').filter(p=>key(p.plan_classification)==='draw'&&n(p.planned_amount)<0).forEach(p=>add(plan,p.category_id,Math.abs(n(p.planned_amount))));
   transactions(month).forEach(t=>{const amount=consumptionExpense(t);if(amount)add(spent,t.category_id,amount)});
-  return Object.fromEntries([...new Set([...Object.keys(plan),...Object.keys(spent)])].map(id=>[id,id in plan?Math.max(plan[id],spent[id]||0):spent[id]]));
+  // A cost paid in a later month counts in the month it is paid, on top of that month's own plan, and no longer in the month it was planned for.
+  const late={};plannedCosts().filter(c=>c.paidIn).forEach(c=>{if(c.month===month)plan[c.id]-=c.left;if(c.paidIn===month&&c.id in spent){spent[c.id]-=c.paid;late[c.id]=(late[c.id]||0)+c.paid}});
+  return Object.fromEntries([...new Set([...Object.keys(plan),...Object.keys(spent)])].map(id=>[id,(id in plan?Math.max(plan[id],spent[id]||0):spent[id])+(late[id]||0)]));
 }
 function planExpenseUpdated(month){return Object.values(expectedExpenses(month)).reduce((s,v)=>s+v,0)}
 // Instalments on something already counted at its full value (gold). They leave cash, and nothing you own goes up, so the total falls.
@@ -788,22 +790,26 @@ function destroyCharts(){Object.values(S.charts).forEach(c=>{try{c.destroy()}cat
 document.addEventListener('click',touchSession);document.addEventListener('keydown',touchSession);document.addEventListener('touchstart',touchSession,{passive:true});document.addEventListener('mousemove',touchSession,{passive:true});document.addEventListener('visibilitychange',()=>{if(document.hidden&&isUnlocked())sessionStorage.setItem(K.away,String(Date.now()));else if(!document.hidden){const away=Date.now()-Number(sessionStorage.getItem(K.away)||0);if(away>AWAY_MS)lock()}});window.addEventListener('online',()=>backgroundSync(true));
 if(window.matchMedia)window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(S.theme==='system'){applyTheme();if(S.data&&isUnlocked())renderApp()}});
 window.addEventListener('load',()=>{applyTheme();registerPortosServiceWorker();const cached=getCache();if(cached&&localStorage.getItem(K.pin)){S.data=cached;S.month=currentAnalysisMonth();if(isUnlocked()){renderApp();backgroundSync(true)}else renderLock()}else renderPublic()});
-// Irregular costs in the plan for this month and the next three. What is already paid is no longer held back.
-// A cost with a fixed amount (behaviour "fixed", such as a car service) that was not paid in its month stays held back for three more months. What is left of an allowance ends with its month.
+/* Irregular costs in the plan, oldest first, with what is not paid yet (left). Payments in a cost's own month lower it.
+   A cost with a fixed amount (behaviour "fixed", such as a car service) without any payment in its month stays open for three more months. A payment then settles the oldest open cost first (paidIn, paid), also when it is less than planned.
+   What is left of any other cost, or of a cost paid in part, ends with its month. */
 const COSTS_AHEAD=3;
-function plannedCostsAhead(month){
-  const out=[],late={};
-  for(let i=-COSTS_AHEAD;i<=COSTS_AHEAD;i++){
-    const m=addMonths(month,i),planned={};
-    planRows(m,'sinking').filter(p=>key(p.plan_classification)==='draw'&&n(p.planned_amount)<0).forEach(p=>{const id=key(p.category_id);planned[id]=(planned[id]||0)+Math.abs(n(p.planned_amount))});
-    new Set([...Object.keys(planned),...Object.keys(late)]).forEach(id=>{
-      let paid=Math.max(0,transactions(m).filter(t=>key(t.category_id)===id).reduce((s,t)=>s+personalExpense(t),0));
-      // A payment settles the oldest cost first. An earlier month's cost that was paid for less than planned is done.
-      late[id]=(late[id]||[]).filter(c=>{if(paid<=0)return true;paid-=Math.min(paid,c.amount);return false});
-      const amount=Math.max(0,(planned[id]||0)-paid),cost={month:m,label:displayCat(id),amount};
-      if(i>=0){if(amount)out.push(cost)}
-      else if(amount&&paid<=0&&key(maps().categories[id]?.behaviour)==='fixed')late[id].push(cost);
+function plannedCosts(){
+  const planned={},paid={},out=[],open={},months=[...new Set((S.data?.monthlyPlan||[]).filter(p=>key(p.section)==='sinking').map(p=>p.reporting_month).filter(Boolean))].sort();
+  months.forEach(m=>planRows(m,'sinking').filter(p=>key(p.plan_classification)==='draw'&&n(p.planned_amount)<0).forEach(p=>{const id=key(p.category_id);(planned[id]=planned[id]||{})[m]=(planned[id][m]||0)+Math.abs(n(p.planned_amount))}));
+  (S.data?.transactions||[]).forEach(t=>{const id=key(t.category_id);if(planned[id]){paid[id]=paid[id]||{};paid[id][t.reporting_month]=(paid[id][t.reporting_month]||0)+personalExpense(t)}});
+  Object.keys(planned).forEach(id=>{
+    const fixed=key(maps().categories[id]?.behaviour)==='fixed',all=[...new Set([...Object.keys(planned[id]),...Object.keys(paid[id]||{})])].sort();let late=[];
+    all.forEach(month=>{
+      let money=Math.max(0,paid[id]?.[month]||0);
+      late=late.filter(c=>{if(addMonths(c.month,COSTS_AHEAD)<month)return false;if(money<=0)return true;c.paid=Math.min(money,c.left);c.paidIn=month;money-=c.paid;return false});
+      if(!planned[id][month])return;
+      const cost={id,month,left:Math.max(0,planned[id][month]-money),late:fixed&&money<=0,paidIn:'',paid:0};out.push(cost);if(cost.late)late.push(cost);
     });
-  }
-  return[...Object.values(late).flat(),...out].sort((a,b)=>a.month.localeCompare(b.month));
+  });
+  return out.sort((a,b)=>a.month.localeCompare(b.month));
+}
+// Held back in You can invest now: what is not paid yet of this month, the next three, and late costs.
+function plannedCostsAhead(month){
+  return plannedCosts().filter(c=>c.left&&c.month<=addMonths(month,COSTS_AHEAD)&&(c.month>=month||c.late&&addMonths(c.month,COSTS_AHEAD)>=month&&!(c.paidIn&&c.paidIn<=month))).map(c=>({month:c.month,label:displayCat(c.id),amount:c.left}));
 }

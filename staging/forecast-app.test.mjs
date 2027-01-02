@@ -35,6 +35,21 @@ test('one payment settles the oldest cost first',()=>assert.deepEqual(held(app({
 test('what is left of an allowance ends with its month',()=>{const rows=[draw('2027-12','treats',60)];assert.equal(held(app({rows,today:'2027-12-31'})).length,1);assert.deepEqual(held(app({rows})),[])})
 test('a cost that is switched off is not held back',()=>assert.deepEqual(held(app({rows:[{...service[0],active:false}]})),[]))
 
+test('an open cost is held back whatever happens to a later one',()=>{
+  const rows=[...service,draw('2028-02','car',50)];assert.deepEqual(held(app({rows})),[['2027-12','car',80],['2028-02','car',50]])
+  assert.deepEqual(held(app({rows,today:'2028-02-20',tx:[row('2028-02-10','expense','car',130)]})),[])
+})
+// What a late cost does to the forecast. December is closed.
+const car=(months,tx,more={})=>ends(app({rows:months.map(m=>draw(m,'car',500)),tx,...more})),two=['2028-01','2028-02']
+test('a late cost of a closed month lowers the forecast when it is paid',()=>{assert.deepEqual(car(['2027-12'],[]),[6770,7440,8110]);assert.deepEqual(car(['2027-12'],[row('2028-01-10','expense','car',500)]),[6270,6940,7610])})
+test('a late payment in a month with its own cost: both count',()=>assert.deepEqual(car(['2027-12','2028-01'],[row('2028-01-10','expense','car',500)]),[5770,6440,7110]))
+test('a late cost of a month that is over but not closed counts once: planned, and then in the month it is paid',()=>{
+  const today='2028-02-20';assert.deepEqual(car(['2028-01'],[],{today}),[6270,6940,7610]);assert.deepEqual(car(['2028-01'],[row('2028-02-10','expense','car',500)],{today}),[6770,6940,7610])
+  assert.deepEqual(car(two,[row('2028-02-10','expense','car',500)],{today}),[6770,6440,7110]);assert.deepEqual(car(two,[row('2028-02-10','expense','car',1000)],{today}),[6770,6440,7110]);assert.deepEqual(car(two,[row('2028-02-10','expense','car',1100)],{today}),[6770,6340,7010])
+})
+test('paid later for less than planned: the amount that was paid counts',()=>assert.deepEqual(car(two,[row('2028-02-10','expense','car',450)],{today:'2028-02-20'}),[6770,6490,7160]))
+test('a payment after the three months is ordinary spending',()=>assert.deepEqual(held(app({rows:service,today:'2028-04-20',tx:[row('2028-04-10','expense','car',80)]})),[]))
+
 // Gold
 test('gold instalments lower the forecast every month, and the plan line too',()=>{
   assert.deepEqual(ends(app()),[6100+670,6100+1340,6100+2010]);assert.deepEqual(json(app(),'forecastSeries().baseline.map(x=>x.value)'),[6770,7440,8110])
@@ -66,6 +81,7 @@ test('a new bill with the same charges changes nothing; interest on it counts',(
 test('a card payment still in the plan as spending is not taken out twice',()=>{
   const rows=['2028-01','2028-02'].map(m=>plan(m,'expenses','credit_card',100)),w=app({bills:opening,rows});assert.equal(w('forecastCardDebt()'),300);assert.deepEqual(ends(w),[6370,6940,7610])
 })
+test('a debt smaller than the planned card payments is not taken out, and the planned payments count as spending',()=>{const w=app({bills:[bill('2027-12-10',110,'opening')],rows:['2028-01','2028-02'].map(m=>plan(m,'expenses','credit_card',100))});assert.equal(w('forecastCardDebt()'),0);assert.deepEqual(ends(w),[6670,7240,7910])})
 test('no card menu, or no started card: nothing is taken out',()=>{assert.equal(app()('forecastCardDebt()'),0);assert.equal(app({bills:[]})('forecastCardDebt()'),0)})
 test('the list of changes adds up to the forecast, with card debt only in the first month',()=>{
   const w=app({bills:opening,tx:[december,row('2028-01-06','expense','trip',25)]}),all=ends(w);let before=6100

@@ -12,7 +12,7 @@ Builds on v13.11.1. App only: no change to the Apps Script or the Sheet.
   not taken out twice. "What I own" itself still does not subtract card debt. This changes an earlier decision of the card menu,
   which left card debt out of the forecast.
 - Forecast, spending: each category counts its plan, or what was spent when that is more. Before, only the total was compared, so an
-  unplanned cost did not show until the whole plan was used.
+  unplanned cost did not show until the whole plan was used. A late planned cost counts in the month it is paid.
 - Home: the forecast under "What I own" counts bonds at their market price, as "What I own" does. Portfolio counts them at what
   you paid and says how large the difference is.
 
