@@ -790,9 +790,9 @@ function destroyCharts(){Object.values(S.charts).forEach(c=>{try{c.destroy()}cat
 document.addEventListener('click',touchSession);document.addEventListener('keydown',touchSession);document.addEventListener('touchstart',touchSession,{passive:true});document.addEventListener('mousemove',touchSession,{passive:true});document.addEventListener('visibilitychange',()=>{if(document.hidden&&isUnlocked())sessionStorage.setItem(K.away,String(Date.now()));else if(!document.hidden){const away=Date.now()-Number(sessionStorage.getItem(K.away)||0);if(away>AWAY_MS)lock()}});window.addEventListener('online',()=>backgroundSync(true));
 if(window.matchMedia)window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(S.theme==='system'){applyTheme();if(S.data&&isUnlocked())renderApp()}});
 window.addEventListener('load',()=>{applyTheme();registerPortosServiceWorker();const cached=getCache();if(cached&&localStorage.getItem(K.pin)){S.data=cached;S.month=currentAnalysisMonth();if(isUnlocked()){renderApp();backgroundSync(true)}else renderLock()}else renderPublic()});
-/* Irregular costs in the plan, oldest first, with what is not paid yet (left). Payments in a cost's own month lower it.
-   A cost with a fixed amount (behaviour "fixed", such as a car service) without any payment in its month stays open for three more months. A payment then settles the oldest open cost first (paidIn, paid), also when it is less than planned.
-   What is left of any other cost, or of a cost paid in part, ends with its month. */
+// Irregular costs in the plan, oldest first, with what is not paid yet (left). Payments in a cost's own month lower it.
+// A cost with a fixed amount (behaviour "fixed", such as a car service) without any payment in its month stays open for three more months. A payment then settles the oldest open cost first (paidIn, paid), also when it is less than planned.
+// What is left of any other cost, or of a cost paid in part, ends with its month.
 const COSTS_AHEAD=3;
 function plannedCosts(){
   const planned={},paid={},out=[],open={},months=[...new Set((S.data?.monthlyPlan||[]).filter(p=>key(p.section)==='sinking').map(p=>p.reporting_month).filter(Boolean))].sort();
