@@ -1,6 +1,6 @@
 // Run from the PT13 root: NODE_PATH=$(npm root -g) node staging/home-baseline.mjs <folder with v13.11.1>
 // v13.11.2 corrects four figures. Apart from the listed functions, app.js, cards.js, home.js and desk.js must be the same text as before, and so must apps-script.gs and styles.css.
-// Pages without a forecast must have the same content. Home, Monthly and Portfolio must too when no card is started, nothing is over its budget, no planned cost is late, and there are no gold instalments or market prices, and the single forms must send the same requests. forecast-app.test.mjs covers the corrected figures.
+// Pages without a forecast must have the same content. Home, Monthly and Portfolio must too when no card is started, nothing is over its budget, nothing without a budget is refunded, no planned cost is late, and there are no gold instalments or market prices, and the single forms must send the same requests. forecast-app.test.mjs covers the corrected figures.
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {join} from 'node:path'

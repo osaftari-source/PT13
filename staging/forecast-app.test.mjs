@@ -39,6 +39,7 @@ test('an open cost is held back whatever happens to a later one',()=>{
   const rows=[...service,draw('2028-02','car',50)];assert.deepEqual(held(app({rows})),[['2027-12','car',80],['2028-02','car',50]])
   assert.deepEqual(held(app({rows,today:'2028-02-20',tx:[row('2028-02-10','expense','car',130)]})),[])
 })
+test('a payment that only covers a late cost leaves that month\'s own cost late in turn',()=>{const rows=[draw('2027-12','car',500),draw('2028-01','car',500)],tx=[row('2028-01-10','expense','car',500)];assert.deepEqual(held(app({rows,tx,today:'2028-02-20'})),[['2028-01','car',500]]);assert.deepEqual(held(app({rows,tx:[row('2028-01-10','expense','car',600)],today:'2028-02-20'})),[])})
 // What a late cost does to the forecast. December is closed.
 const car=(months,tx,more={})=>ends(app({rows:months.map(m=>draw(m,'car',500)),tx,...more})),two=['2028-01','2028-02']
 test('a late cost of a closed month lowers the forecast when it is paid',()=>{assert.deepEqual(car(['2027-12'],[]),[6770,7440,8110]);assert.deepEqual(car(['2027-12'],[row('2028-01-10','expense','car',500)]),[6270,6940,7610])})
