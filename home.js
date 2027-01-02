@@ -173,11 +173,11 @@ function homeCardsHtml(month){
 }
 const growthText=growth=>`${S.masked?'':growth<0?'Down ':'Up '}${compact(Math.abs(growth))} this year`;
 function renderHome(){
-  const month=currentAnalysisMonth(),own=dashboardInstitutionSummaryData(month),growth=own.principalTotal-ytdStartValue(month.slice(0,4)),end=rowsTotal(portfolioRowsForSelectedMonth(month));
+  const month=currentAnalysisMonth(),own=dashboardInstitutionSummaryData(month),growth=own.principalTotal-ytdStartValue(month.slice(0,4)),end=rowsTotal(portfolioRowsForSelectedMonth(month))+(month>latestClosed()?own.unrealised:0),cardDebt=cardDebtBy(month);
   const cash=cashStackItems(month),investments=own.groups.reduce((s,g)=>s+g.investmentSubtotal,0),alerts=dashboardAlertHtml(month),cards=cardAlerts(),cardsHtml=homeCardsHtml(month);
   const part=(side,html)=>html?`<section class="part" data-side="${side}">${html}</section>`:'';
   $('page').innerHTML=`<div class="parts">
-  ${part('left',`<div class="hero dashboard-portfolio-summary home-hero"><button type="button" class="home-own" data-open="investments" data-month-now><span class="metric-label">What I own</span><span class="hero-value">${compact(own.total)}</span><span class="home-growth">${growthText(growth)}</span><span class="home-growth home-invested">${compact(investments)} of it in investments</span>${uiIcon('chevronRight')}</button><button type="button" class="home-forecast" data-open="portfolio" data-month-now><span>End of ${esc(monthLabel(month))}, forecast ${compact(end)}</span>${uiIcon('chevronRight')}</button></div>
+  ${part('left',`<div class="hero dashboard-portfolio-summary home-hero"><button type="button" class="home-own" data-open="investments" data-month-now><span class="metric-label">What I own</span><span class="hero-value">${compact(own.total)}</span><span class="home-growth">${growthText(growth)}</span><span class="home-growth home-invested">${compact(investments)} of it in investments</span>${uiIcon('chevronRight')}</button><button type="button" class="home-forecast" data-open="portfolio" data-month-now><span>End of ${esc(monthLabel(month))}, forecast ${compact(end)}${cardDebt>=1?' <small>After paying your cards</small>':''}</span>${uiIcon('chevronRight')}</button></div>
   <div class="shortcuts"><button type="button" id="homeSpend">${uiIcon('expense')}Add spending</button><button type="button" id="homeTransfer">${uiIcon('transfer')}Transfer</button></div>`)}
   ${part('left',homeTitle(budgetTitle(month),'budgets','All budgets')+homeBudgetHtml(month))}
   ${part('right',homeTitle('Cash accounts')+(cash.length?`<div class="stack-total"><span>Total</span><strong>${compact(cash.reduce((s,x)=>s+x.amount,0))}</strong></div>${stackHtml('cash','Cash accounts',cash)}`:'<div class="card empty">No cash accounts.</div>'))}
@@ -368,6 +368,15 @@ function holdingsHtml(month){
 }
 // Planned top-ups stay in cash until they are recorded, as in the cash forecast.
 function plannedInCashNote(month){const data=forecastData(),planned=selectedMonthStatus(month)==='past'?0:n(data.planned[data.months.indexOf(month)]);return S.masked||planned<1?'':`<p class="card-note">Cash at the end of ${esc(monthLabel(month))} includes ${compact(planned)} you plan to invest by then.</p>`}
+/* "What I own" on Home counts bonds at their market price; the forecast counts them at what you paid. These lines say so where the two can be compared. */
+const marketGap=month=>month>latestClosed()&&selectedMonthStatus(month)!=='past'?dashboardInstitutionSummaryData(currentAnalysisMonth()).unrealised:0;
+// Card debt taken out of the forecast of this month, or 0 when the month has no forecast.
+const cardDebtBy=month=>selectedMonthStatus(month)!=='past'&&forecastSeries().current.some(x=>x.month===month)?forecastCardDebt():0;
+function marketNote(month,value){const gap=marketGap(month);return S.masked||Math.abs(gap)<1?'':`<p class="desk-sub">${compact(value+gap)} with bonds at today's market price, as in What I own</p>`}
+function forecastNotes(month){
+  const gap=marketGap(month),debt=cardDebtBy(month);if(S.masked)return '';
+  return `${debt>=1?`<p class="card-note">The expected amount is after paying ${compact(debt)} owed on your cards at the end of ${esc(monthLabel(latestClosed()))}.</p>`:''}${Math.abs(gap)<1?'':`<p class="card-note">Bonds count at what you paid. At today's market price, as on Home, both totals are ${compact(Math.abs(gap))} ${gap>0?'higher':'lower'}.</p>`}`;
+}
 // What is left to do for the month on screen. Entering values and saving the month happen on Monthly update.
 function monthValuesHtml(month){
   if(!updateMonths().includes(month))return '';
