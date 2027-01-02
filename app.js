@@ -430,13 +430,15 @@ function expectedInstalments(month){
   const plan=plannedInstalments(month),paid={};transactions(month).filter(isCommittedInvestmentExpense).forEach(t=>{const id=key(t.category_id);paid[id]=(paid[id]||0)+personalExpense(t)});
   return[...new Set([...Object.keys(plan),...Object.keys(paid)])].reduce((s,id)=>s+Math.max(plan[id]||0,paid[id]||0),0);
 }
+// Investing without those instalments: the plan, or what was invested when that is more.
+function expectedInvesting(month){return Math.max(planSum(month,'investments')-Object.values(plannedInstalments(month)).reduce((s,v)=>s+v,0),actualByType(month,'investment'))}
 /* What was owed on the cards at the end of the last closed month. That money is still in cash, so the forecast takes it out once, in its first month.
    It is what is owed now, without the purchases and payments made since; those purchases are spending of their own month.
-   Card payments that are still in the plan as spending pay a part of it, so that part is not taken out twice. */
+   Card payments that are still in the plan as spending pay a part of it, so that part is not taken out twice. A balance in your favour is left out. */
 function cardDebtToPay(start,months){
   if(!start)return 0;const since=rows=>rows.filter(t=>t.reporting_month>start);
   const owed=startedCards().reduce((s,id)=>{const c=cardState(id);return s+c.owed+c.newCharges+cardSum(since(cardPayments(id)),t=>n(t.amount))-cardSum(since(cardCharges(id)),cardAmount)},0);
-  return owed>0?Math.max(0,owed-months.reduce((s,m)=>s+(expectedExpenses(m).credit_card||0),0)):owed;
+  return Math.max(0,owed-months.reduce((s,m)=>s+Math.max(0,expectedExpenses(m).credit_card||0),0));
 }
 function forecastCardDebt(){const f=forecastSeries();return cardDebtToPay(f.start,f.current.map(x=>x.month))}
 function investmentForecast(month){const planned=planRows(month,'investments').reduce((s,p)=>s+n(p.planned_amount),0),actual=actualInvestmentTotal(month);return Math.max(planned,actual)}

@@ -59,7 +59,7 @@ function cashForecast(){
 function investingInCash(months){
   const start=latestClosed(),series=forecastSeries().current.map(x=>x.month),holdings=Object.values(maps().instruments).filter(i=>bool(i.active)&&bool(i.include_in_total_portfolio));
   const typeOf=i=>key(i.valuation_method)==='manual_gold_gross_with_financing'?'gross_buyback_value':'market_value';
-  const flows=Object.fromEntries(series.map(month=>{const f=monthlyForecast(month);return[month,{amount:isPastMonth(month)?f.actualInvest-committedInvestmentActual(month):f.invest-expectedInstalments(month),into:holdings.map(i=>plannedContributionFor(month,i.instrument_id))}]}));
+  const flows=Object.fromEntries(series.map(month=>[month,{amount:isPastMonth(month)?actualByType(month,'investment'):expectedInvesting(month),into:holdings.map(i=>plannedContributionFor(month,i.instrument_id))}]));
   return months.map(month=>{
     if(month<=start||isPastMonth(month))return 0;
     const takes=holdings.map(i=>key(i.valuation_method)==='transaction_balance'||!!activeValuation(i.instrument_id,month,typeOf(i))||key(i.valuation_method)==='manual_market_value_confirmable'&&!!activeValuationOnOrBefore(i.instrument_id,month,'market_value'));
@@ -72,7 +72,7 @@ function investingInCash(months){
 function forecastChange(month){
   const series=forecastSeries(),list=series.current,at=list.findIndex(x=>x.month===month),before=addMonths(month,-1);
   if(!closedMonths().length||at<0||isPastMonth(month)||!(before===series.start||list[at-1]?.month===before))return null;
-  const f=monthlyForecast(month);return{income:f.income,expense:f.expense,invest:f.invest,instalments:expectedInstalments(month),cardDebt:at===0?forecastCardDebt():0,valuationReturn:f.valuationReturn};
+  const f=monthlyForecast(month),instalments=expectedInstalments(month);return{income:f.income,expense:f.expense,invest:expectedInvesting(month)+instalments,instalments,cardDebt:at===0?forecastCardDebt():0,valuationReturn:f.valuationReturn};
 }
 function forecastData(){
   const series=portfolioChartSeries(),cash=Object.fromEntries(cashForecast().map(x=>[x.month,x.value]));

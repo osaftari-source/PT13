@@ -60,6 +60,10 @@ test('paying the instalment changes nothing in the forecast; paying more does',(
 })
 test('gold instalments are not shown as money still to invest',()=>{for(const tx of [[],[row('2028-01-05','expense','gold_instalment',30)]])assert.deepEqual(json(app({tx}),"investingInCash(['2028-01','2028-02','2028-03'])"),[0,0,0])})
 
+test('paying more gold than planned does not hide other money still to invest',()=>{
+  const rows=[plan('2028-01','investments','tier_1',100)];for(const amount of [30,45]){const w=app({rows,tx:[row('2028-01-05','expense','gold_instalment',amount)]});assert.deepEqual(json(w,"investingInCash(['2028-01'])"),[100]);assert.equal(json(w,"forecastChange('2028-01')").invest,100+amount)}
+})
+
 // Unplanned spending
 test('unplanned spending lowers the forecast right away',()=>assert.equal(ends(app({tx:[row('2028-01-05','expense','trip',50)]}))[0],6770-50))
 test('spending inside a budget does not, and what goes over it does',()=>{
@@ -83,6 +87,13 @@ test('a card payment still in the plan as spending is not taken out twice',()=>{
   const rows=['2028-01','2028-02'].map(m=>plan(m,'expenses','credit_card',100)),w=app({bills:opening,rows});assert.equal(w('forecastCardDebt()'),300);assert.deepEqual(ends(w),[6370,6940,7610])
 })
 test('a debt smaller than the planned card payments is not taken out, and the planned payments count as spending',()=>{const w=app({bills:[bill('2027-12-10',110,'opening')],rows:['2028-01','2028-02'].map(m=>plan(m,'expenses','credit_card',100))});assert.equal(w('forecastCardDebt()'),0);assert.deepEqual(ends(w),[6670,7240,7910])})
+test('a balance in your favour does not raise the forecast, and a card that is owed still counts',()=>{
+  const tx=[pay('2027-12-20',520)],w=app({bills:opening,tx});assert.equal(w("cardState('card').owed"),-20);assert.equal(w('forecastCardDebt()'),0);assert.deepEqual(ends(w),[6770,7440,8110]);assert.equal(w("cardDebtBy('2028-01')"),0)
+})
+test('the text about card debt is only for months with a forecast',()=>{
+  const at=(month,more)=>app({bills:opening,tx:[december],...more})(`cardDebtBy('${month}')`);assert.deepEqual([at('2027-12'),at('2028-01'),at('2028-03'),at('2028-04',{today:'2028-04-10'})],[0,540,540,0])
+  assert.equal(at('2028-01',{closed:[...snaps,...snaps.map(r=>({...r,reporting_month:'2028-01'}))]}),0)
+})
 test('no card menu, or no started card: nothing is taken out',()=>{assert.equal(app()('forecastCardDebt()'),0);assert.equal(app({bills:[]})('forecastCardDebt()'),0)})
 test('the list of changes adds up to the forecast, with card debt only in the first month',()=>{
   const w=app({bills:opening,tx:[december,row('2028-01-06','expense','trip',25)]}),all=ends(w);let before=6100
